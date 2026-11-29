@@ -202,7 +202,7 @@ public class AllowBotsTests
                 {
                     api.agents.Add(agent);
                 }
-                // The corpus's Unlimited answer for the peer, as a VPN, with the verdict a paid one carries.
+                // The corpus's free answer for the peer, as a VPN, with the verdict a paid one carries.
                 var ip = context.Request.Path.Value!.TrimStart('/');
                 var answer = JsonNode.Parse(Stub.Lookup(isVpn: true).Replace("$IP", ip, StringComparison.Ordinal))!.AsObject();
                 if (agent is not null)

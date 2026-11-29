@@ -67,7 +67,7 @@ internal static class Stub
     }
 
     /// <summary>
-    /// The corpus's Unlimited answer for whichever address is asked about, with VPN IP's flag, the
+    /// The corpus's free answer for whichever address is asked about, with VPN IP's flag, the
     /// country and any other members a test names.
     /// </summary>
     /// <remarks>
@@ -77,7 +77,7 @@ internal static class Stub
     /// </remarks>
     internal static string Lookup(bool? isVpn = null, string extra = "", string? country = null)
     {
-        var answer = Unlimited();
+        var answer = FreeAnswer();
         answer["ip"] = "$IP";
         if (isVpn is { } flag)
         {
@@ -97,15 +97,15 @@ internal static class Stub
         return answer.ToJsonString();
     }
 
-    private static JsonObject Unlimited()
+    private static JsonObject FreeAnswer()
     {
         foreach (var c in Corpus.Data.GetProperty("lookup").EnumerateArray())
         {
-            if (c.GetProperty("name").GetString() == "unlimited-answer")
+            if (c.GetProperty("name").GetString() == "free-answer")
             {
                 return JsonNode.Parse(c.GetProperty("body").GetRawText())!.AsObject();
             }
         }
-        throw new InvalidOperationException("the corpus has no unlimited-answer lookup case");
+        throw new InvalidOperationException("the corpus has no free-answer lookup case");
     }
 }

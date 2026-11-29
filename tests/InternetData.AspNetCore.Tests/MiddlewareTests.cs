@@ -54,6 +54,32 @@ public class MiddlewareTests
         Assert.Equal(new[] { PublicIp }, handler.Asked);
     }
 
+    // The free answer carries neither company nor abuse: it is attached, each reads empty, and a
+    // condition on the company is a plan gap that never matches, never an error.
+    [Fact]
+    public async Task AnAnswerWithoutCompanyOrAbuseIsAttachedAndNeverBlocksOnThem()
+    {
+        var (client, _) = Stub.Serving(Stub.Lookup());
+        using var host = await Host(o =>
+        {
+            o.Client = client;
+            o.IpSelector = _ => PublicIp;
+            o.BlockCondition = new[]
+            {
+                new Condition { ["company"] = new Condition { ["name"] = "Google LLC" } },
+            };
+        });
+
+        var response = await host.GetTestClient().GetAsync("/");
+        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(body.GetProperty("attached").GetBoolean());
+        Assert.Equal(string.Empty, body.GetProperty("company").GetString());
+        Assert.Equal(string.Empty, body.GetProperty("abuse").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("error").ValueKind);
+    }
+
     [Fact]
     public async Task BlocksWhenTheConditionMatchesAndPassesWhenItDoesNot()
     {
@@ -459,6 +485,8 @@ public class MiddlewareTests
                             country = found?.Result?.Location.Country,
                             is_vpn = found?.Result?.IsVpn,
                             is_bogon = found?.Result?.IsBogon,
+                            company = found?.Result?.Company.Name,
+                            abuse = found?.Result?.Abuse.Email,
                             error = found?.Error?.GetType().Name,
                         }));
                     });
@@ -480,7 +508,7 @@ public class MiddlewareTests
     }
 
     /// <summary>
-    /// A stand-in API on a real socket, answering every lookup with Unlimited's answer, or with
+    /// A stand-in API on a real socket, answering every lookup with the free answer, or with
     /// what <c>answer</c> builds for the address, and recording the path and the Authorization
     /// header of each request.
     /// </summary>
