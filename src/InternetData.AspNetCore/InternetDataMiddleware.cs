@@ -2,6 +2,7 @@ using System;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using InternetData.Middleware;
 
 namespace InternetData.AspNetCore;
@@ -10,7 +11,9 @@ namespace InternetData.AspNetCore;
 /// <remarks>
 /// Everything <see cref="MiddlewareOptions{TRequest}"/> has, plus how a blocked request is
 /// answered. <see cref="MiddlewareOptions{TRequest}.AllowBots"/> sends each request's own
-/// <c>User-Agent</c> header with its lookup.
+/// <c>User-Agent</c> header with its lookup. A capped lookup (<c>quota_exceeded</c>) is logged at error
+/// level through the app's <c>ILogger</c>, at most once a minute, unless
+/// <see cref="MiddlewareOptions{TRequest}.OnError"/> says where it goes.
 /// </remarks>
 public sealed class InternetDataOptions : MiddlewareOptions<HttpContext>
 {
@@ -42,9 +45,20 @@ public sealed class InternetDataMiddleware
     private readonly Func<HttpContext, Lookup, Task> onBlocked;
 
     /// <summary>Built by <c>UseInternetData</c>, which refuses a misconfigured condition here.</summary>
-    public InternetDataMiddleware(RequestDelegate next, InternetDataOptions options)
+    /// <param name="next">The rest of the pipeline.</param>
+    /// <param name="options">How the middleware behaves.</param>
+    /// <param name="logger">
+    /// Where a capped lookup is logged at error level when <c>OnError</c> is not set. The app's own
+    /// logger, resolved from its services.
+    /// </param>
+    public InternetDataMiddleware(
+        RequestDelegate next, InternetDataOptions options, ILogger<InternetDataMiddleware>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (options.OnError is null && logger is not null)
+        {
+            options.OnError = message => logger.LogError("internetdata: {Message}", message);
+        }
         this.next = next;
         this.core = new Core<HttpContext>(options, IpSelectors.Default);
         this.onBlocked = options.OnBlocked ?? RefuseAsync;

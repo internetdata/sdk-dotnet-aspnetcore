@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 using InternetData.Middleware;
 
@@ -54,7 +55,7 @@ public class MiddlewareTests
         Assert.Equal(new[] { PublicIp }, handler.Asked);
     }
 
-    // The free answer carries neither company nor abuse: it is attached, each reads empty, and a
+    // The free answer carries neither company nor abuse: it is attached, each reads null, and a
     // condition on the company is a plan gap that never matches, never an error.
     [Fact]
     public async Task AnAnswerWithoutCompanyOrAbuseIsAttachedAndNeverBlocksOnThem()
@@ -75,8 +76,8 @@ public class MiddlewareTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(body.GetProperty("attached").GetBoolean());
-        Assert.Equal(string.Empty, body.GetProperty("company").GetString());
-        Assert.Equal(string.Empty, body.GetProperty("abuse").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("company").ValueKind);
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("abuse").ValueKind);
         Assert.Equal(JsonValueKind.Null, body.GetProperty("error").ValueKind);
     }
 
@@ -186,6 +187,77 @@ public class MiddlewareTests
 
         var body = await Json(host, "/");
         Assert.Equal("InternetDataException", body.GetProperty("error").GetString());
+    }
+
+    // The corpus's capped case through the pipeline: a capped lookup is a failed one. The request
+    // passes with no answer attached (a middleware that failed closed refuses it), and the app's logger
+    // hears one error-level entry naming quota_exceeded however many requests fail open.
+    [Fact]
+    public async Task ACappedLookupFailsOpenWithNoAnswerAndIsLoggedAtErrorLevelOnce()
+    {
+        var capped = Corpus.Data.GetProperty("middleware").GetProperty("capped");
+        var log = capped.GetProperty("expect").GetProperty("log");
+        var body = capped.GetProperty("body").GetRawText();
+        var ip = capped.GetProperty("body").GetProperty("ip").GetString()!;
+        var logs = new CapturedLogs();
+        var (client, handler) = Stub.Serving(body);
+        using var open = await Host(
+            o =>
+            {
+                o.Client = client;
+                o.IpSelector = _ => ip;
+                o.BlockCondition = Countries;
+            },
+            logs: logs);
+
+        for (var request = 0; request < 5; request++)
+        {
+            var answer = await open.GetTestClient().GetAsync("/");
+            Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+            var json = JsonDocument.Parse(await answer.Content.ReadAsStringAsync()).RootElement;
+            Assert.Equal(JsonValueKind.Null, json.GetProperty("country").ValueKind);
+            Assert.StartsWith("CappedAnswerException", json.GetProperty("error").GetString(), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(5, handler.Asked.Count);
+        var entry = Assert.Single(logs.Entries);
+        Assert.Equal(Enum.Parse<LogLevel>(log.GetProperty("level").GetString()!, ignoreCase: true), entry.Level);
+        Assert.Contains(log.GetProperty("names").GetString()!, entry.Message, StringComparison.Ordinal);
+
+        var (again, _) = Stub.Serving(body);
+        using var closed = await Host(
+            o =>
+            {
+                o.Client = again;
+                o.IpSelector = _ => ip;
+                o.BlockCondition = Countries;
+                o.FailClosed = true;
+            },
+            logs: logs);
+        Assert.Equal(HttpStatusCode.Forbidden, (await closed.GetTestClient().GetAsync("/")).StatusCode);
+    }
+
+    // OnError says where a capped lookup is logged, in place of the app's logger.
+    [Fact]
+    public async Task OnErrorTakesTheCappedLookupsLogInPlaceOfTheLogger()
+    {
+        var capped = Corpus.Data.GetProperty("middleware").GetProperty("capped").GetProperty("body");
+        var logs = new CapturedLogs();
+        var heard = new List<string>();
+        var (client, _) = Stub.Serving(capped.GetRawText());
+        using var host = await Host(
+            o =>
+            {
+                o.Client = client;
+                o.IpSelector = _ => capped.GetProperty("ip").GetString()!;
+                o.OnError = heard.Add;
+            },
+            logs: logs);
+
+        await host.GetTestClient().GetAsync("/");
+
+        Assert.Contains("quota_exceeded", Assert.Single(heard), StringComparison.Ordinal);
+        Assert.Empty(logs.Entries);
     }
 
     // The test that matters. Every other assertion here would pass whether or not the selector is
@@ -453,9 +525,16 @@ public class MiddlewareTests
 
     /// <summary>An app whose one endpoint reports back what the middleware attached.</summary>
     private static async Task<IHost> Host(
-        Action<InternetDataOptions> configure, IPAddress? peer = null)
+        Action<InternetDataOptions> configure, IPAddress? peer = null, ILoggerProvider? logs = null)
     {
         var host = await new HostBuilder()
+            .ConfigureLogging(logging =>
+            {
+                if (logs is not null)
+                {
+                    logging.AddProvider(logs);
+                }
+            })
             .ConfigureWebHost(web => web
                 .UseTestServer()
                 .ConfigureServices(services => services.AddRouting())
@@ -485,8 +564,8 @@ public class MiddlewareTests
                             country = found?.Result?.Location.Country,
                             is_vpn = found?.Result?.IsVpn,
                             is_bogon = found?.Result?.IsBogon,
-                            company = found?.Result?.Company.Name,
-                            abuse = found?.Result?.Abuse.Email,
+                            company = found?.Result?.Company?.Name,
+                            abuse = found?.Result?.Abuse?.Email,
                             error = found?.Error?.GetType().Name,
                         }));
                     });
@@ -505,6 +584,51 @@ public class MiddlewareTests
         }
         var answer = await host.GetTestClient().SendAsync(request);
         return JsonDocument.Parse(await answer.Content.ReadAsStringAsync()).RootElement.Clone();
+    }
+
+    /// <summary>What the app logged, by level.</summary>
+    private sealed class CapturedLogs : ILoggerProvider
+    {
+        private readonly List<(LogLevel Level, string Message)> entries = new();
+
+        internal IReadOnlyList<(LogLevel Level, string Message)> Entries
+        {
+            get
+            {
+                lock (entries)
+                {
+                    return entries.ToArray();
+                }
+            }
+        }
+
+        public ILogger CreateLogger(string categoryName) => new Capture(this);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Capture(CapturedLogs owner) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                // The host's own startup lines are not this middleware's.
+                if (logLevel < LogLevel.Error)
+                {
+                    return;
+                }
+                lock (owner.entries)
+                {
+                    owner.entries.Add((logLevel, formatter(state, exception)));
+                }
+            }
+        }
     }
 
     /// <summary>

@@ -17,7 +17,7 @@ dotnet add package InternetData.AspNetCore
 
 Targets `net8.0`, so it loads on .NET 8 and every later runtime.
 
-A lookup needs no API key to try: without one it answers the basics, the country, the network, Tor, relay and anycast space and the reverse DNS name. The address's company and its abuse contact are a free key's full answers' or a paid plan's. Every lookup your app makes comes from your server's one address, though, so a busy site should use a key. A free key answers every field on its organization's first lookups each UTC day, then the basics. A paid plan answers every field, VPN, the proxy flags, hosting, CDN, the company, the abuse contact and the city among them; create a key in the [console](https://app.internetdata.io).
+A lookup needs no API key to try: without one it answers the basics, the country, the network, Tor, relay and anycast space and the reverse DNS name. The address's company and its abuse contact are a free key's full answers' or a paid plan's. Every lookup your app makes comes from your server's one address, though, so a busy site should use a key. A free key answers every field on its organization's first lookups each UTC day, then the basics, which a lookup treats as a failure (below). A paid plan answers every field, VPN, the proxy flags, hosting, CDN, the company, the abuse contact and the city among them; create a key in the [console](https://app.internetdata.io).
 
 ```csharp
 using InternetData.AspNetCore;
@@ -159,6 +159,15 @@ if (found?.Error is not null)
 
 Set `FailClosed = true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
+**A key past its organization's allowance is a failed lookup too.** Once a free key's full lookups for the UTC day, or a paid key's quota or overage cap, are used, the API answers with the basics alone, and the client raises that as a `CappedAnswerException<Result>` (`quota_exceeded`). The middleware catches it: the request is let through with no answer attached (`FailClosed` refuses it), `Lookup.Error` is the exception with the basics on its `Result`, and the app's logger gets one error-level entry naming `quota_exceeded`, at most once a minute per middleware however many requests fail open. `OnError` takes the message in place of the logger:
+
+```csharp
+if (found?.Error is CappedAnswerException<Result> capped)
+{
+    var basics = capped.Result;   // the country, the network, the basics
+}
+```
+
 ## Cost and latency
 
 Answers are cached per middleware for an hour, so a returning visitor costs nothing, and private addresses never leave the process. A cache miss is one request to our API, bounded at 2500 ms by default and not retried: on a request path, failing open quickly beats holding a visitor while we try again. Both are adjustable, and so is the cache, through a client you build yourself and pass as `Client`.
@@ -175,7 +184,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The basics, with a key or without one, leave out `IsVpn`, `IsHosting`, `IsCdn`, the four proxy flags and the bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the detail behind them, the address's company and its abuse contact, and the paid members inside `Location` and `Asn`, such as `Location.City`. A field your plan does not include is `null`, which means "not in your plan" rather than "checked, and no". The bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags keep the `bool` they were typed as, so `Result.IsBot` and the rest read `false` in the basics, and the detail behind each (`Result.Bot`, `Result.Carrier`, ...) is `null`; a condition on one of them is a plan gap the middleware reports, never a `false` it reads. The network's type is typed the same way: `Result.Asn.Type` reads an empty string on an answer without it, and a condition on `asn.type` is a plan gap too. So are `Result.Company` and `Result.Abuse`: an answer without them reads an empty `Company` and `AbuseContact` (`Name`, `Domain` and `Email` empty), and a condition inside `company` or `abuse` is a plan gap the middleware reports by the object's name, `company`.
+The basics, with a key or without one, leave out `IsVpn`, `IsHosting`, `IsCdn`, the four proxy flags and the bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the detail behind them, the address's company and its abuse contact, and the paid members inside `Location` and `Asn`, such as `Location.City` and `Asn.Type`. A field your plan does not include is `null`, which means "not in your plan" rather than "checked, and no": `Result.IsBot`, `Result.Asn.Type`, `Result.Company` and `Result.Abuse` read `null` on an answer without them, never `false`, an empty string or an empty object. A condition on one of them is a plan gap the middleware reports, by the object's name for a member inside `company` or `abuse`, never a `false` it reads.
 
 ```csharp
 found.Result.IsVpn == true   // when you only want the flag
