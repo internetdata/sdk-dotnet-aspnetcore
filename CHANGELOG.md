@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.0 - 2026-11-29
+
+### Breaking changes
+
+- Require InternetData 4.0.0: a capped answer raises quota_exceeded, and a member the plan lacks reads null ([`e7e0bb2`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/e7e0bb2558cca68efdcc9283d130276520425688))
+
+### Features
+
+- Log a capped lookup at error level through the app's logger, at most once a minute ([`42f357b`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/42f357bb940da2b82af2f9e379d35168c8c05da9))
+
 ## 2.1.4 - 2026-11-29
 
 ### Features
