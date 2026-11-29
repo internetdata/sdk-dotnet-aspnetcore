@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 2.1.4 - 2026-11-29
+
+### Features
+
+- Require InternetData 3.5.0: a lookup answer without the company or the abuse contact reads ([`641bb48`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/641bb483b3806008d34103fd0fcbf7211b8d18f7))
+
 ## 2.1.3 - 2026-11-28
 
 ### Features
