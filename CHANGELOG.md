@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.1 - 2026-11-30
+
+### Fixes
+
+- Require InternetData 4.0.1: a database refusal's error is read before its rc ([`2cf1ee9`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/2cf1ee97dbbccf7e5224d9f4ff87cccd656ff82b))
+
 ## 3.0.0 - 2026-11-29
 
 ### Breaking changes
