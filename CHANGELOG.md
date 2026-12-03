@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.2 - 2026-12-03
+
+### Features
+
+- Require InternetData 4.1.0: reverse_ip, reverse_asn, reverse_ns, reverse_mx and a domain's company ([`06b3f24`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/06b3f24210d617ccfaed0bc4de02e4c2fd2aa264))
+
 ## 3.0.1 - 2026-11-30
 
 ### Fixes
