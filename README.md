@@ -17,7 +17,7 @@ dotnet add package InternetData.AspNetCore
 
 Targets `net8.0`, so it loads on .NET 8 and every later runtime.
 
-A lookup needs no API key to try: without one it answers the basics, the country, the network, Tor, relay and anycast space and the reverse DNS name. The address's company and its abuse contact are a free key's full answers' or a paid plan's. Every lookup your app makes comes from your server's one address, though, so a busy site should use a key. A free key answers every field on its organization's first lookups each UTC day, then the basics, which a lookup treats as a failure (below). A paid plan answers every field, VPN, the proxy flags, hosting, CDN, the company, the abuse contact and the city among them; create a key in the [console](https://app.internetdata.io).
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails (below) until the quota resets. The Data plan answers every field, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and more, at the volume you need ([pricing](https://internetdata.io/pricing)).
 
 ```csharp
 using InternetData.AspNetCore;
@@ -58,13 +58,13 @@ app.UseInternetData(o =>
 A condition is written in the shape of a result, keyed by the same names the API uses, and only the members you name are considered, so it can refuse on anything in the answer. The country works on every plan, and so does the anycast one of these:
 
 ```csharp
-// the network's type, on a paid plan or a free key's full answers
+// the network's type, on the Data plan
 new Condition { ["asn"] = new Condition { ["type"] = "hosting" } }
 
 // anycast space
 new Condition { ["is_anycast"] = true }
 
-// satellite space, or crawlers, monitors and scanners: a list is OR, on a paid plan or a free key's full answers
+// satellite space, or crawlers, monitors and scanners: a list is OR, on the Data plan
 new[] { new Condition { ["is_satellite"] = true }, new Condition { ["is_bot"] = true } }
 
 // traffic from servers, not people
@@ -110,7 +110,7 @@ app.UseInternetData(o =>
 });
 ```
 
-The verdict is on the answer as `user_agent` (`lookup.Result.UserAgent`: the agent it names, its kind, and `Verified`, `Spoofed`, `Unverifiable` or `Not_bot`), so with `AllowBots` on a condition can refuse a forged crawler: `new Condition { ["user_agent"] = new Condition { ["verdict"] = "spoofed" } }`. Any other agent, or none, is not sent, since its verdict could only be `Not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true. It is off by default, which keeps one cached answer per address rather than one per agent. Without a key, or on a free key past its full answers for the day, no answer carries a verdict, so nothing is let through and `OnMissingField` says so once.
+The verdict is on the answer as `user_agent` (`lookup.Result.UserAgent`: the agent it names, its kind, and `Verified`, `Spoofed`, `Unverifiable` or `Not_bot`), so with `AllowBots` on a condition can refuse a forged crawler: `new Condition { ["user_agent"] = new Condition { ["verdict"] = "spoofed" } }`. Any other agent, or none, is not sent, since its verdict could only be `Not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true. It is off by default, which keeps one cached answer per address rather than one per agent. Only the Data plan's answers carry a verdict, so on any other plan nothing is let through and `OnMissingField` says so once.
 
 ## Where the client address comes from
 
@@ -159,14 +159,16 @@ if (found?.Error is not null)
 
 Set `FailClosed = true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-**A key past its organization's allowance is a failed lookup too.** Once a free key's full lookups for the UTC day, or a paid key's quota or overage cap, are used, the API answers with the basics alone, and the client raises that as a `CappedAnswerException<Result>` (`quota_exceeded`). The middleware catches it: the request is let through with no answer attached (`FailClosed` refuses it), `Lookup.Error` is the exception with the basics on its `Result`, and the app's logger gets one error-level entry naming `quota_exceeded`, at most once a minute per middleware however many requests fail open. `OnError` takes the message in place of the logger:
+**A key past its organization's quota is a failed lookup too.** The API refuses it with a `429` and the client raises an `InternetDataException` whose `Kind` is `QuotaExceeded`. The request is let through with no answer attached (`FailClosed` refuses it) and `Lookup.Error` is the exception:
 
 ```csharp
-if (found?.Error is CappedAnswerException<Result> capped)
+if (found?.Error is InternetDataException { Kind: ErrorKind.QuotaExceeded })
 {
-    var basics = capped.Result;   // the country, the network, the basics
+    // the quota is spent until it resets
 }
 ```
+
+An answer that carries `cap_reached` set (none does today) raises a `CappedAnswerException<Result>` instead, and that failure also puts one error-level entry naming `quota_exceeded` in the app's logger, at most once a minute per middleware however many requests fail open. `OnError` takes the message in place of the logger.
 
 ## Cost and latency
 
@@ -184,7 +186,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The basics, with a key or without one, leave out `IsVpn`, `IsHosting`, `IsCdn`, the four proxy flags and the bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the detail behind them, the address's company and its abuse contact, and the paid members inside `Location` and `Asn`, such as `Location.City` and `Asn.Type`. A field your plan does not include is `null`, which means "not in your plan" rather than "checked, and no": `Result.IsBot`, `Result.Asn.Type`, `Result.Company` and `Result.Abuse` read `null` on an answer without them, never `false`, an empty string or an empty object. A condition on one of them is a plan gap the middleware reports, by the object's name for a member inside `company` or `abuse`, never a `false` it reads.
+The basics leave out `IsVpn`, `IsHosting`, `IsCdn`, the four proxy flags and the bot, carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, the detail behind them, the address's company and its abuse contact, and the paid members inside `Location` and `Asn`, such as `Location.City` and `Asn.Type`. A field your plan does not include is `null`, which means "not in your plan" rather than "checked, and no": `Result.IsBot`, `Result.Asn.Type`, `Result.Company` and `Result.Abuse` read `null` on an answer without them, never `false`, an empty string or an empty object. A condition on one of them is a plan gap the middleware reports, by the object's name for a member inside `company` or `abuse`, never a `false` it reads.
 
 ```csharp
 found.Result.IsVpn == true   // when you only want the flag

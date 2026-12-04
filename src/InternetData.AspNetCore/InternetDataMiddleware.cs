@@ -11,7 +11,7 @@ namespace InternetData.AspNetCore;
 /// <remarks>
 /// Everything <see cref="MiddlewareOptions{TRequest}"/> has, plus how a blocked request is
 /// answered. <see cref="MiddlewareOptions{TRequest}.AllowBots"/> sends each request's own
-/// <c>User-Agent</c> header with its lookup. A capped lookup (<c>quota_exceeded</c>) is logged at error
+/// <c>User-Agent</c> header with its lookup. A capped answer (<c>quota_exceeded</c>) is logged at error
 /// level through the app's <c>ILogger</c>, at most once a minute, unless
 /// <see cref="MiddlewareOptions{TRequest}.OnError"/> says where it goes.
 /// </remarks>
