@@ -303,6 +303,32 @@ public class MiddlewareTests
         Assert.Equal(new[] { "150.172.238.178" }, handler.Asked);
     }
 
+    // A repeated header is one list (RFC 9110 section 5.3): the visitor's own line stands in front of
+    // the proxy's, so the address one hop in from the right is the second line's, a public one so a
+    // bogon check cannot answer it without a request.
+    [Fact]
+    public async Task ARepeatedXForwardedForIsOneListCountedFromTheRight()
+    {
+        var (client, handler) = Stub.Serving(Stub.Lookup());
+        var lines = 0;
+        var depthOne = IpSelectors.ForwardedFor(1);
+        using var host = await Host(
+            o =>
+            {
+                o.Client = client;
+                o.IpSelector = context =>
+                {
+                    lines = context.Request.Headers["X-Forwarded-For"].Count;
+                    return depthOne(context);
+                };
+            },
+            peer: IPAddress.Parse("10.0.0.7"));
+
+        await Json(host, "/", ("X-Forwarded-For", "6.6.6.6"), ("X-Forwarded-For", "8.8.4.4"));
+        Assert.Equal(2, lines);
+        Assert.Equal(new[] { "8.8.4.4" }, handler.Asked);
+    }
+
     [Fact]
     public async Task AHeaderSelectorReadsTheEdgeThatWritesIt()
     {
