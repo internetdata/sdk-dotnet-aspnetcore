@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.3 - 2026-12-05
+
+### Features
+
+- Require InternetData 4.2.0: ISP proxies read as IsIspproxy and Ispproxy ([`697dc39`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/697dc39387adb3402c28964bfbb7f78fde98e45c))
+
+### Fixes
+
+- Docs: a free key answers the basics on its quota ([`063075a`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/063075a31b29b6b2423c6198957ed5f1bfddbaab))
+
 ## 3.0.2 - 2026-12-03
 
 ### Features
