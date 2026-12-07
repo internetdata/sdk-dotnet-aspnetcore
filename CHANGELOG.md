@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.4 - 2026-12-07
+
+### Features
+
+- Require InternetData 4.3.0: a spent quota's 429 is logged once a minute ([`d08acf7`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/d08acf7af5eb8d7f7fc638f33da3a16c96b2e8c7))
+
 ## 3.0.3 - 2026-12-05
 
 ### Features
