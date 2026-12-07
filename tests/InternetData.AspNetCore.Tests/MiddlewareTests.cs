@@ -260,6 +260,102 @@ public class MiddlewareTests
         Assert.Empty(logs.Entries);
     }
 
+    // The corpus's spent-quota case through the pipeline: the key's 429 is a failed lookup. The request
+    // passes with no answer attached and the error on the lookup (a middleware that failed closed
+    // refuses it), and the app's logger hears one error-level entry naming quota_exceeded however many
+    // requests fail open.
+    [Fact]
+    public async Task ASpentQuotaFailsOpenWithNoAnswerAndIsLoggedAtErrorLevelOnce()
+    {
+        var spent = Corpus.Data.GetProperty("middleware").GetProperty("quotaSpent");
+        var log = spent.GetProperty("expect").GetProperty("log");
+        var condition = new Condition();
+        foreach (var term in spent.GetProperty("condition").EnumerateObject())
+        {
+            condition[term.Name] = term.Value.GetBoolean();
+        }
+        var logs = new CapturedLogs();
+        var (client, handler) = Stub.Serving(spent.GetProperty("body").GetRawText(), spent.GetProperty("status").GetInt32());
+        using var open = await Host(
+            o =>
+            {
+                o.Client = client;
+                o.IpSelector = _ => PublicIp;
+                o.BlockCondition = [condition];
+            },
+            logs: logs);
+
+        for (var request = 0; request < 5; request++)
+        {
+            var answer = await open.GetTestClient().GetAsync("/");
+            Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+            var json = JsonDocument.Parse(await answer.Content.ReadAsStringAsync()).RootElement;
+            Assert.Equal(JsonValueKind.Null, json.GetProperty("country").ValueKind);
+            Assert.Equal("InternetDataException", json.GetProperty("error").GetString());
+        }
+
+        Assert.Equal(5, handler.Asked.Count);
+        var entry = Assert.Single(logs.Entries);
+        Assert.Equal(Enum.Parse<LogLevel>(log.GetProperty("level").GetString()!, ignoreCase: true), entry.Level);
+        Assert.Contains(log.GetProperty("names").GetString()!, entry.Message, StringComparison.Ordinal);
+
+        var (again, _) = Stub.Serving(spent.GetProperty("body").GetRawText(), spent.GetProperty("status").GetInt32());
+        using var closed = await Host(
+            o =>
+            {
+                o.Client = again;
+                o.IpSelector = _ => PublicIp;
+                o.BlockCondition = [condition];
+                o.FailClosed = true;
+            },
+            logs: logs);
+        Assert.Equal(HttpStatusCode.Forbidden, (await closed.GetTestClient().GetAsync("/")).StatusCode);
+    }
+
+    // OnError says where a spent quota is logged, in place of the app's logger.
+    [Fact]
+    public async Task OnErrorTakesTheSpentQuotasLogInPlaceOfTheLogger()
+    {
+        var spent = Corpus.Data.GetProperty("middleware").GetProperty("quotaSpent");
+        var logs = new CapturedLogs();
+        var heard = new List<string>();
+        var (client, _) = Stub.Serving(spent.GetProperty("body").GetRawText(), spent.GetProperty("status").GetInt32());
+        using var host = await Host(
+            o =>
+            {
+                o.Client = client;
+                o.IpSelector = _ => PublicIp;
+                o.OnError = heard.Add;
+            },
+            logs: logs);
+
+        await host.GetTestClient().GetAsync("/");
+
+        Assert.Contains("quota_exceeded", Assert.Single(heard), StringComparison.Ordinal);
+        Assert.Empty(logs.Entries);
+    }
+
+    // Any other failed lookup is not the quota's loud signal.
+    [Fact]
+    public async Task AFailedLookupThatIsNotAQuotaExceededWritesNoLogEntry()
+    {
+        var logs = new CapturedLogs();
+        var (client, _) = Stub.Serving("""{"error":"boom"}""", 500);
+        using var host = await Host(
+            o =>
+            {
+                o.Client = client;
+                o.IpSelector = _ => PublicIp;
+                o.BlockCondition = Countries;
+            },
+            logs: logs);
+
+        var body = await Json(host, "/");
+
+        Assert.Equal("InternetDataException", body.GetProperty("error").GetString());
+        Assert.Empty(logs.Entries);
+    }
+
     // The test that matters. Every other assertion here would pass whether or not the selector is
     // right, because a direct connection has nothing to confuse.
     [Fact]

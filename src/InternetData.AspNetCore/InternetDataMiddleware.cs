@@ -11,9 +11,9 @@ namespace InternetData.AspNetCore;
 /// <remarks>
 /// Everything <see cref="MiddlewareOptions{TRequest}"/> has, plus how a blocked request is
 /// answered. <see cref="MiddlewareOptions{TRequest}.AllowBots"/> sends each request's own
-/// <c>User-Agent</c> header with its lookup. A capped answer (<c>quota_exceeded</c>) is logged at error
-/// level through the app's <c>ILogger</c>, at most once a minute, unless
-/// <see cref="MiddlewareOptions{TRequest}.OnError"/> says where it goes.
+/// <c>User-Agent</c> header with its lookup. A lookup past its quota (<c>quota_exceeded</c>, a 429 or
+/// a capped answer) is logged at error level through the app's <c>ILogger</c>, at most once a minute,
+/// unless <see cref="MiddlewareOptions{TRequest}.OnError"/> says where it goes.
 /// </remarks>
 public sealed class InternetDataOptions : MiddlewareOptions<HttpContext>
 {
@@ -48,7 +48,7 @@ public sealed class InternetDataMiddleware
     /// <param name="next">The rest of the pipeline.</param>
     /// <param name="options">How the middleware behaves.</param>
     /// <param name="logger">
-    /// Where a capped lookup is logged at error level when <c>OnError</c> is not set. The app's own
+    /// Where a lookup past its quota is logged at error level when <c>OnError</c> is not set. The app's own
     /// logger, resolved from its services.
     /// </param>
     public InternetDataMiddleware(

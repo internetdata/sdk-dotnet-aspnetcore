@@ -168,7 +168,7 @@ if (found?.Error is InternetDataException { Kind: ErrorKind.QuotaExceeded })
 }
 ```
 
-An answer that carries `cap_reached` set (none does today) raises a `CappedAnswerException<Result>` instead, and that failure also puts one error-level entry naming `quota_exceeded` in the app's logger, at most once a minute per middleware however many requests fail open. `OnError` takes the message in place of the logger.
+That failure is also logged: one error-level entry naming `quota_exceeded` in the app's logger, at most once a minute per middleware however many requests fail open, so a site whose key ran out sees it. `OnError` takes the message in place of the logger. An answer that carries `cap_reached` set (none does today) raises a `CappedAnswerException<Result>` and is logged the same way. A lookup that failed for another reason logs no such line.
 
 ## Cost and latency
 
