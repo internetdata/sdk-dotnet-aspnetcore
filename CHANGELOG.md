@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.5 - 2026-12-08
+
+### Fixes
+
+- Require InternetData 4.3.1: AllowBots sends the User-Agent of 36 more named crawlers ([`6ddb808`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/6ddb808afd5aac06e8d9c336b0b69277c6c7c9d7))
+
 ## 3.0.4 - 2026-12-07
 
 ### Features
