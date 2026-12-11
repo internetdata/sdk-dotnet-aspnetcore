@@ -48,7 +48,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="InternetData" Version="4.3.1" />
+    <PackageReference Include="InternetData" Version="4.4.0" />
   </ItemGroup>
 
   <ItemGroup>
