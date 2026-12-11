@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.6 - 2026-12-11
+
+### Features
+
+- Require InternetData 4.4.0: an IP ranges answer reads the domains it is listed under, and 9 more crawlers are named ([`97faeee`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/97faeee693069a94a66629a04d5704fb7fd5a4c2))
+
 ## 3.0.5 - 2026-12-08
 
 ### Fixes
