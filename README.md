@@ -17,7 +17,7 @@ dotnet add package InternetData.AspNetCore
 
 Targets `net8.0`, so it loads on .NET 8 and every later runtime.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails (below) until the quota resets. The Data plan answers every field, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and more, at the volume you need ([pricing](https://internetdata.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails (below) until the quota resets. A paid plan answers more, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and more, at the volume you need ([pricing](https://internetdata.io/pricing)).
 
 ```csharp
 using InternetData.AspNetCore;
@@ -58,13 +58,13 @@ app.UseInternetData(o =>
 A condition is written in the shape of a result, keyed by the same names the API uses, and only the members you name are considered, so it can refuse on anything in the answer. The country works on every plan, and so does the anycast one of these:
 
 ```csharp
-// the network's type, on the Data plan
+// the network's type, on a paid plan
 new Condition { ["asn"] = new Condition { ["type"] = "hosting" } }
 
 // anycast space
 new Condition { ["is_anycast"] = true }
 
-// satellite space, or crawlers, monitors and scanners: a list is OR, on the Data plan
+// satellite space, or crawlers, monitors and scanners: a list is OR, on a paid plan that includes them
 new[] { new Condition { ["is_satellite"] = true }, new Condition { ["is_bot"] = true } }
 
 // traffic from servers, not people
@@ -99,7 +99,7 @@ o.OnBlocked = (context, lookup) =>
 
 ## Let a verified crawler through
 
-A condition such as `is_bot` or `is_hosting` refuses Googlebot too, since a search engine crawls from its own datacenter. Set `AllowBots` and the middleware sends each request's own `User-Agent` with its lookup when it names a crawler; on a paid plan a request whose answer's verdict is `Verified` (the agent's operator vouches for this address) is never refused, whatever the condition matches, and the answer is still attached:
+A condition such as `is_bot` or `is_hosting` refuses Googlebot too, since a search engine crawls from its own datacenter. Set `AllowBots` and the middleware sends each request's own `User-Agent` with its lookup when it names a crawler; on a paid plan that includes the verdict, a request whose answer's verdict is `Verified` (the agent's operator vouches for this address) is never refused, whatever the condition matches, and the answer is still attached:
 
 ```csharp
 app.UseInternetData(o =>
@@ -110,7 +110,7 @@ app.UseInternetData(o =>
 });
 ```
 
-The verdict is on the answer as `user_agent` (`lookup.Result.UserAgent`: the agent it names, its kind, and `Verified`, `Spoofed`, `Unverifiable` or `Not_bot`), so with `AllowBots` on a condition can refuse a forged crawler: `new Condition { ["user_agent"] = new Condition { ["verdict"] = "spoofed" } }`. Any other agent, or none, is not sent, since its verdict could only be `Not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true. It is off by default, which keeps one cached answer per address rather than one per agent. Only the Data plan's answers carry a verdict, so on any other plan nothing is let through and `OnMissingField` says so once.
+The verdict is on the answer as `user_agent` (`lookup.Result.UserAgent`: the agent it names, its kind, and `Verified`, `Spoofed`, `Unverifiable` or `Not_bot`), so with `AllowBots` on a condition can refuse a forged crawler: `new Condition { ["user_agent"] = new Condition { ["verdict"] = "spoofed" } }`. Any other agent, or none, is not sent, since its verdict could only be `Not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true. It is off by default, which keeps one cached answer per address rather than one per agent. The verdict needs a paid plan that includes it: a key on any other plan is never answered one, so nothing is let through and `OnMissingField` says so once.
 
 ## Where the client address comes from
 
