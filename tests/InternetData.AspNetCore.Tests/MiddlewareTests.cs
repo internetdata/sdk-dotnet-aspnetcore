@@ -589,6 +589,92 @@ public class MiddlewareTests
         Assert.Equal(new[] { $"/{Crawler}", $"/{PublicIp}" }, api.Asked);
     }
 
+    // The README's setup with a condition on IP Place's flag, on its category and on its point, from
+    // PUBLIC peers whose answers a recording API serves: an airport's address is refused, with a point
+    // and with the null one the API serves where it does not know it (which never meets a bound, and is
+    // reported as missing); another visitor's answer reaches the app with the flag false and an empty
+    // place; and a free answer, which lacks both members, blocks nothing and is the plan gap it is.
+    [Theory]
+    [InlineData("is_place", true, new[] { "is_place" })]
+    [InlineData("place.category", true, new[] { "place" })]
+    [InlineData("place.latitude", false, new[] { "place.latitude", "place" })]
+    public async Task TheReadmesSetupRefusesAPlacesAddressFromAPublicPeer(
+        string term, bool refusesNoPoint, string[] reportedMissing)
+    {
+        const string Airport = "66.249.66.1";
+        const string NoPoint = "66.249.66.2";
+        const string Free = "8.8.4.4";
+        const string Place = "\"category\":\"airport\",\"name\":\"Heathrow Airport\",\"brand\":\"\","
+            + "\"city\":\"West Drayton\",\"country\":\"GB\",\"iata\":\"LHR\",\"confidence\":\"high\"";
+        await using var api = await RecordingApi.StartAsync(ip => ip switch
+        {
+            Airport => Stub.Lookup(extra: "\"is_place\":true,\"place\":{" + Place
+                + ",\"latitude\":51.4775,\"longitude\":-0.46139}"),
+            NoPoint => Stub.Lookup(extra: "\"is_place\":true,\"place\":{" + Place
+                + ",\"latitude\":null,\"longitude\":null}"),
+            Free => Stub.Lookup(),
+            _ => Stub.Lookup(extra: "\"is_place\":false,\"place\":{}"),
+        });
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration["INTERNETDATA_API_KEY"] = "id_example_key";
+        await using var app = builder.Build();
+        app.Use((context, next) =>
+        {
+            context.Connection.RemoteIpAddress = IPAddress.Parse(context.Request.Headers["X-Test-Peer"]!);
+            return next();
+        });
+
+        var warnings = new List<string>();
+        app.UseInternetData(o =>
+        {
+            o.ApiKey = builder.Configuration["INTERNETDATA_API_KEY"];
+            o.BaseUrl = api.BaseUrl;
+            o.OnWarn = warnings.Add;
+            o.BlockCondition = new[]
+            {
+                term switch
+                {
+                    "is_place" => new Condition { ["is_place"] = true },
+                    "place.category" => new Condition { ["place"] = new Condition { ["category"] = "airport" } },
+                    _ => new Condition { ["place"] = new Condition { ["latitude"] = Bound.Gte(50) } },
+                },
+            };
+        });
+
+        app.MapGet("/", (HttpContext context) =>
+        {
+            var result = context.GetInternetData()?.Result;
+            return result is null
+                ? "nothing attached"
+                : $"{result.IsPlace?.ToString() ?? "null"} {result.Place?.Category ?? "-"}";
+        });
+        await app.StartAsync();
+
+        async Task<HttpResponseMessage> From(string peer)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, "/");
+            request.Headers.TryAddWithoutValidation("X-Test-Peer", peer);
+            return await app.GetTestClient().SendAsync(request);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await From(Airport)).StatusCode);
+        Assert.Equal(refusesNoPoint ? HttpStatusCode.Forbidden : HttpStatusCode.OK, (await From(NoPoint)).StatusCode);
+        var visitor = await From(PublicIp);
+        Assert.Equal(HttpStatusCode.OK, visitor.StatusCode);
+        Assert.Equal("False -", await visitor.Content.ReadAsStringAsync());
+        var free = await From(Free);
+        Assert.Equal(HttpStatusCode.OK, free.StatusCode);
+        Assert.Equal("null -", await free.Content.ReadAsStringAsync());
+
+        Assert.Equal(reportedMissing.Length, warnings.Count);
+        foreach (var member in reportedMissing)
+        {
+            Assert.Contains(warnings, w => w.StartsWith($"BlockCondition names {member}, which", StringComparison.Ordinal));
+        }
+        Assert.Equal(new[] { $"/{Airport}", $"/{NoPoint}", $"/{PublicIp}", $"/{Free}" }, api.Asked);
+    }
+
     [Fact]
     public async Task AConditionThatConstrainsNothingIsRefusedWhenTheAppStarts()
     {
