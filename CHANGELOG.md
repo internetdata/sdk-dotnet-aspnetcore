@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.7 - 2026-12-16
+
+### Features
+
+- Require InternetData 4.5.0: IP Place reads as IsPlace and Place, and 18 more crawlers are named ([`253a591`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/253a591335741f68791dc7d7f29d5a5a7b2a3a8a))
+
 ## 3.0.6 - 2026-12-11
 
 ### Features
