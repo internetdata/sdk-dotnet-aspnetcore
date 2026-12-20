@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.8 - 2026-12-20
+
+### Features
+
+- Require InternetData 4.5.1: a NaN bound is refused when built, and 19 more crawlers are named ([`2c6060d`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/2c6060df01cb18071b7b0cde74e3096deee924b4))
+
 ## 3.0.7 - 2026-12-16
 
 ### Features
