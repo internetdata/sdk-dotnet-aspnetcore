@@ -694,7 +694,7 @@ public class MiddlewareTests
         var body = c.TryGetProperty("body", out var served)
             ? served.GetRawText()
             : Stub.Lookup();
-        var (client, _) = Stub.Serving(body);
+        var (client, handler) = Stub.Serving(body);
         var warnings = new List<string>();
 
         using var host = await Host(o =>
@@ -707,9 +707,18 @@ public class MiddlewareTests
 
         var answer = await host.GetTestClient().GetAsync("/");
         var expect = c.GetProperty("expect");
-        Assert.Equal(
-            expect.GetProperty("blocked").GetBoolean() ? HttpStatusCode.Forbidden : HttpStatusCode.OK,
-            answer.StatusCode);
+        bool blocked = expect.GetProperty("blocked").GetBoolean();
+        Assert.Equal(blocked ? HttpStatusCode.Forbidden : HttpStatusCode.OK, answer.StatusCode);
+
+        // A status alone passes a middleware that does nothing for every case that expects no
+        // block, so the address it looked up and the answer it attached are checked too.
+        Assert.Equal(bogon.ValueKind == JsonValueKind.String ? Array.Empty<string>() : new[] { ip }, handler.Asked);
+        if (!blocked)
+        {
+            var attached = JsonDocument.Parse(await answer.Content.ReadAsStringAsync()).RootElement;
+            Assert.True(attached.GetProperty("attached").GetBoolean());
+            Assert.Equal(ip, attached.GetProperty("ip").GetString());
+        }
 
         var missing = expect.GetProperty("missing").EnumerateArray().Select(m => m.GetString()!).ToList();
         var reported = warnings.Where(w => w.Contains("does not include", StringComparison.Ordinal)).ToList();
