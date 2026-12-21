@@ -1,9 +1,9 @@
-# [<img src="https://s3.internetdata.io/internetdata-public/brand/mark.svg" alt="InternetData" height="28"/>](https://internetdata.io/) InternetData ASP.NET Core Middleware
+# [<img src="https://s3.internetdata.io/internetdata-public/brand/mark.svg" alt="InternetData" height="28"/>](https://internetdata.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-dotnet-aspnetcore) InternetData ASP.NET Core Middleware
 
 [![NuGet](https://img.shields.io/nuget/v/InternetData.AspNetCore.svg)](https://www.nuget.org/packages/InternetData.AspNetCore)
 [![license](https://img.shields.io/github/license/internetdata/sdk-dotnet-aspnetcore.svg)](LICENSE)
 
-The official ASP.NET Core middleware for the [InternetData](https://internetdata.io) API.
+The official ASP.NET Core middleware for the [InternetData](https://internetdata.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-dotnet-aspnetcore) API.
 
 It looks up the visitor behind each request, where they are, which network they come from and whether it's a VPN, a proxy, Tor or a hosting server, and puts the answer on `HttpContext`. Blocking is opt-in.
 
@@ -17,7 +17,7 @@ dotnet add package InternetData.AspNetCore
 
 Targets `net8.0`, so it loads on .NET 8 and every later runtime.
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails (below) until the quota resets. A paid plan answers more, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and more, at the volume you need ([pricing](https://internetdata.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.internetdata.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-dotnet-aspnetcore) and pass it in. A free key answers the basics on its organization's quota: the Tor, relay and anycast flags, the hostname, `location` to the country and `asn` without its `type`. Past the quota, each lookup fails (below) until the quota resets. A paid plan answers more, the company and its abuse contact, the VPN and proxy flags, the city, WHOIS, the services and more, at the volume you need ([pricing](https://internetdata.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-dotnet-aspnetcore)).
 
 ```csharp
 using InternetData.AspNetCore;
@@ -187,7 +187,7 @@ o.Skip = context => context.Request.Path.StartsWithSegments("/healthz");
 
 If you already hold an `InternetDataClient`, pass it as `Client` and the middleware will share it rather than building a second cache.
 
-Beyond a few million distinct visitors a day, stop calling the API per request: look addresses up locally in [our databases](https://internetdata.io/databases) instead.
+Beyond a few million distinct visitors a day, stop calling the API per request: look addresses up locally in [our databases](https://internetdata.io/databases?utm_source=readme&utm_medium=referral&utm_campaign=sdk-dotnet-aspnetcore) instead.
 
 ## Absent is not false
 
@@ -207,7 +207,7 @@ There are official InternetData client libraries available for many languages in
 
 Geolocation, anonymity, ownership, network, service and domain data for any IP address, AS or domain, by API or as databases you download.
 
-[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.internetdata.io/internetdata-public/brand/logo-dark.svg"><img src="https://s3.internetdata.io/internetdata-public/brand/logo.svg" alt="InternetData" height="40"/></picture>](https://internetdata.io/)
+[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.internetdata.io/internetdata-public/brand/logo-dark.svg"><img src="https://s3.internetdata.io/internetdata-public/brand/logo.svg" alt="InternetData" height="40"/></picture>](https://internetdata.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-dotnet-aspnetcore)
 
 ## License
 
