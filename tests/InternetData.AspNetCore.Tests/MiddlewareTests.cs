@@ -675,6 +675,66 @@ public class MiddlewareTests
         Assert.Equal(new[] { $"/{Airport}", $"/{NoPoint}", $"/{PublicIp}", $"/{Free}" }, api.Asked);
     }
 
+    // A header a visitor writes can name a new private address on every request, so the warning is
+    // said once for its kind rather than once an address, and names no zone.
+    [Fact]
+    public async Task ThePrivateAddressWarningIsSaidOnceAndNamesNoZone()
+    {
+        var corpus = Corpus.Data.GetProperty("middleware").GetProperty("bogonWarning");
+        var warned = corpus.GetProperty("warnings").GetInt32();
+        var zoned = corpus.GetProperty("zoned");
+        var (client, handler) = Stub.Serving(Stub.Lookup());
+        var warnings = new List<string>();
+        using var host = await Host(o =>
+        {
+            o.Client = client;
+            o.IpSelector = IpSelectors.Header("CF-Connecting-IP");
+            o.BlockCondition = [new Condition { ["is_hosting"] = true }];
+            o.OnWarn = warnings.Add;
+        });
+
+        foreach (var ip in corpus.GetProperty("ips").EnumerateArray().Select(e => e.GetString()!))
+        {
+            var body = await Json(host, "/", ("CF-Connecting-IP", ip));
+            Assert.True(body.GetProperty("is_bogon").ValueKind == JsonValueKind.True, ip);
+        }
+
+        Assert.Equal(warned, warnings.Count);
+        Assert.Empty(handler.Asked);
+
+        // A warning of another kind is still said.
+        await Json(host, "/", ("CF-Connecting-IP", PublicIp));
+        Assert.Equal(warned + 1, warnings.Count);
+        Assert.Contains("is_hosting", warnings[^1]);
+
+        var heard = new List<string>();
+        using var fresh = await Host(o =>
+        {
+            o.Client = client;
+            o.IpSelector = IpSelectors.Header("CF-Connecting-IP");
+            o.OnWarn = heard.Add;
+        });
+        var sent = zoned.GetProperty("ip").GetString()!;
+        var answered = await Json(fresh, "/", ("CF-Connecting-IP", sent));
+
+        Assert.Equal(sent, answered.GetProperty("ip").GetString());
+        var warning = Assert.Single(heard);
+        Assert.Contains($"as {zoned.GetProperty("names").GetString()}, which is not a public address", warning);
+        Assert.DoesNotContain("forged log text", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain('\u001b', warning);
+    }
+
+    // The base refuses it when the middleware is built, so an app does not start on a condition that
+    // could never block.
+    [Fact]
+    public async Task ABoundWrittenAsAPlainMapIsRefusedWhenTheAppStarts()
+    {
+        var bound = new Dictionary<string, object?> { ["gte"] = 5 };
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => Host(o =>
+            o.BlockCondition = [new Condition { ["asn"] = new Condition { ["asn"] = bound } }]));
+        Assert.Contains("asn.asn", error.Message);
+    }
+
     [Fact]
     public async Task AConditionThatConstrainsNothingIsRefusedWhenTheAppStarts()
     {
