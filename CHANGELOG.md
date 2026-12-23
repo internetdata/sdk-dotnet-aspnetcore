@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.9 - 2026-12-23
+
+### Fixes
+
+- Require InternetData 4.5.2: the middleware warns once of a non-public client address, whatever the address, and refuses a bound written as a plain map ([`5ceaa50`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/5ceaa5063efd4aea7304905222863d7c714f940c))
+
 ## 3.0.8 - 2026-12-20
 
 ### Features
