@@ -164,7 +164,7 @@ if (found?.Error is not null)
 
 Set `FailClosed = true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-**A key past its organization's quota is a failed lookup too.** The API refuses it with a `429` and the client raises an `InternetDataException` whose `Kind` is `QuotaExceeded`. The request is let through with no answer attached (`FailClosed` refuses it) and `Lookup.Error` is the exception:
+**A spent quota is a failed lookup too**: a key past its organization's quota, or a client using no key past its address's own. The API refuses it with a `429` and the client raises an `InternetDataException` whose `Kind` is `QuotaExceeded`. The request is let through with no answer attached (`FailClosed` refuses it) and `Lookup.Error` is the exception:
 
 ```csharp
 if (found?.Error is InternetDataException { Kind: ErrorKind.QuotaExceeded })
