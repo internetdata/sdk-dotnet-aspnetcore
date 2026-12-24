@@ -59,7 +59,7 @@ A condition is written in the shape of a result, keyed by the same names the API
 
 ```csharp
 // the network's type, on a paid plan
-new Condition { ["asn"] = new Condition { ["type"] = "hosting" } }
+new Condition { ["asn"] = new Condition { ["type"] = "education" } }
 
 // anycast space
 new Condition { ["is_anycast"] = true }
@@ -67,28 +67,36 @@ new Condition { ["is_anycast"] = true }
 // satellite space, or crawlers, monitors and scanners: a list is OR, on a paid plan that includes them
 new[] { new Condition { ["is_satellite"] = true }, new Condition { ["is_bot"] = true } }
 
-// traffic from servers, not people
-new[] { new Condition { ["is_hosting"] = true }, new Condition { ["is_cdn"] = true } }
-
 // an airport, hotel or campus network: `is_place` on a paid plan, `place` on a paid plan that includes it
 new[] { new Condition { ["is_place"] = true }, new Condition { ["place"] = new Condition { ["category"] = "airport" } } }
 
-// anonymity
-new[]
-{
-    new Condition { ["is_vpn"] = true },
-    new Condition { ["is_tor"] = true },
-    new Condition { ["is_resproxy"] = true },
-}
+// anonymity: VPN and Tor
+new[] { new Condition { ["is_vpn"] = true }, new Condition { ["is_tor"] = true } }
 
 // one provider
 new Condition { ["is_vpn"] = true, ["vpn"] = new Condition { ["provider"] = "nordvpn" } }
 
 // a numeric threshold
-new Condition { ["resproxy"] = new Condition { ["hits"] = Bound.Gte(5) } }
+new Condition { ["dcproxy"] = new Condition { ["hits"] = Bound.Gte(5) } }
 ```
 
 Values are matched by equality, strings without regard to case. An array means any-of. A member the answer holds as a list, such as `pubproxy.protocols` or the `web` rows, matches when any element does, so `new Condition { ["web"] = new Condition { ["port"] = 443 } }` refuses an address with a web server on 443. `Bound.Gte`, `Gt`, `Lte` and `Lt` compare numbers and chain into a range (`Bound.Gte(5).AndLt(100)`); every bound you give must hold. Members set to `false` or `null` are ignored, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the app starts rather than silently blocking all your traffic.
+
+Set the options in code, as above. Binding them from `appsettings.json` with the configuration binder is not supported: it reads a condition's values as text, so a `BlockCondition` bound that way blocks nobody, and it drops a misspelled key without a word. Keep single values such as the API key in configuration and read each one yourself.
+
+Be careful with a rule on residential proxies or hosting: it also refuses people on iCloud Private Relay, Apple's service for iPhone and Mac users, whose addresses are often seen as both. Rather than block on those flags, leave them to your endpoint and test `IsRelay` first:
+
+```csharp
+app.MapPost("/signup", (HttpContext context) =>
+{
+    var result = context.GetInternetData()?.Result;
+    if (result is { IsRelay: false } && (result.IsResproxy == true || result.IsHosting == true))
+    {
+        return Results.Ok("please confirm your email first");
+    }
+    return Results.Ok("welcome");
+});
+```
 
 Replace the refusal with `OnBlocked`:
 
@@ -102,13 +110,13 @@ o.OnBlocked = (context, lookup) =>
 
 ## Let a verified crawler through
 
-A condition such as `is_bot` or `is_hosting` refuses Googlebot too, since a search engine crawls from its own datacenter. Set `AllowBots` and the middleware sends each request's own `User-Agent` with its lookup when it names a crawler; on a paid plan that includes the verdict, a request whose answer's verdict is `Verified` (the agent's operator vouches for this address) is never refused, whatever the condition matches, and the answer is still attached:
+A condition such as `is_bot` refuses Googlebot too. Set `AllowBots` and the middleware sends each request's own `User-Agent` with its lookup when it names a crawler; on a paid plan that includes the verdict, a request whose answer's verdict is `Verified` (the agent's operator vouches for this address) is never refused, whatever the condition matches, and the answer is still attached:
 
 ```csharp
 app.UseInternetData(o =>
 {
     o.ApiKey = builder.Configuration["INTERNETDATA_API_KEY"];
-    o.BlockCondition = new[] { new Condition { ["is_hosting"] = true } };
+    o.BlockCondition = new[] { new Condition { ["is_bot"] = true } };
     o.AllowBots = true;
 });
 ```
@@ -148,7 +156,7 @@ Anything else, pass your own function. It receives the `HttpContext` and returns
 o.IpSelector = context => context.Request.Headers["X-Real-IP"].ToString();
 ```
 
-If the address resolves to a private one, the middleware says so once through `OnWarn`. That is expected on localhost and is the signal to fix your configuration anywhere else.
+If the address resolves to a private one, the middleware says so once, as a warning in your app's log (`OnWarn` takes it instead). That is expected on localhost and is the signal to fix your configuration anywhere else.
 
 ## When a lookup fails
 
@@ -173,7 +181,13 @@ if (found?.Error is InternetDataException { Kind: ErrorKind.QuotaExceeded })
 }
 ```
 
-That failure is also logged: one error-level entry naming `quota_exceeded` in the app's logger, at most once a minute per middleware however many requests fail open, so a site whose key ran out sees it. `OnError` takes the message in place of the logger. An answer that carries `cap_reached` set (none does today) raises a `CappedAnswerException<Result>` and is logged the same way. A lookup that failed for another reason logs no such line.
+Failed lookups are also written to your app's log, so a site that fails open doesn't go unchecked without you knowing. Each kind of entry comes at most once a minute per middleware, however many requests fail:
+
+- a spent quota, at error level, naming `quota_exceeded`. An answer that carries `cap_reached` set (none does today) raises a `CappedAnswerException<Result>` and is logged the same way.
+- an API key that is refused, at error level, naming `unauthorized` or `forbidden`.
+- a lookup that couldn't get through, as a warning, naming `network`, `server_error` or `rate_limited`.
+
+A `bad_request` is not logged, since a visitor can cause one. `OnError` takes the error entries and `OnWarn` the warnings, in place of the logger. A middleware started with no API key and no client of yours warns once that it is looking addresses up on a small quota.
 
 ## Cost and latency
 
