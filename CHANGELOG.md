@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.11 - 2026-12-24
+
+### Fixes
+
+- Require InternetData 4.6.1: a connection reset mid-answer no longer fails the request ([`f8dfb7a`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/f8dfb7afd8378d68ea6ca6eba262e3f08a4307a5))
+
 ## 3.0.10 - 2026-12-24
 
 ### Features
