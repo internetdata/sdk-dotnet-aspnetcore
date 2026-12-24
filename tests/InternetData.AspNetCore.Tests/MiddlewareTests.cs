@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Builder;
@@ -187,6 +189,42 @@ public class MiddlewareTests
 
         var body = await Json(host, "/");
         Assert.Equal("InternetDataException", body.GetProperty("error").GetString());
+    }
+
+    // The API's connection is reset part way through its answer, over a real socket. That is a
+    // failed lookup like any other, so the visitor gets the page rather than an error.
+    [Fact]
+    public async Task AConnectionResetMidAnswerStillServesThePage()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var serving = Task.Run(async () =>
+        {
+            using var socket = await listener.AcceptSocketAsync();
+            await socket.ReceiveAsync(new byte[8192]);
+            await socket.SendAsync(Encoding.ASCII.GetBytes(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"ip\":"));
+            await Task.Delay(200);
+            socket.LingerState = new LingerOption(true, 0);
+        });
+        using var client = new InternetDataClient(new InternetDataClientOptions
+        {
+            BaseUrl = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}",
+            CacheEnabled = false,
+            Retries = 0,
+        });
+        using var host = await Host(o =>
+        {
+            o.Client = client;
+            o.IpSelector = _ => PublicIp;
+            o.BlockCondition = Countries;
+        });
+
+        var body = await Json(host, "/");
+
+        Assert.True(body.GetProperty("attached").GetBoolean());
+        Assert.Equal("InternetDataException", body.GetProperty("error").GetString());
+        await serving;
     }
 
     // The corpus's capped case through the pipeline: a capped lookup is a failed one. The request
