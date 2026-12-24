@@ -153,7 +153,10 @@ public class AllowBotsTests
             {
                 o.Client = new InternetDataClient(new InternetDataClientOptions
                 {
-                    ApiKey = o.ApiKey, BaseUrl = o.BaseUrl, CacheEnabled = false, Retries = 0,
+                    ApiKey = o.ApiKey,
+                    BaseUrl = o.BaseUrl,
+                    CacheEnabled = false,
+                    Retries = 0,
                 });
             }
             o.AllowBots = allowBots;
