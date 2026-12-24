@@ -335,25 +335,78 @@ public class MiddlewareTests
         Assert.Empty(logs.Entries);
     }
 
-    // Any other failed lookup is not the quota's loud signal.
-    [Fact]
-    public async Task AFailedLookupThatIsNotAQuotaExceededWritesNoLogEntry()
+    public static TheoryData<string> FailedLookups()
     {
-        var logs = new CapturedLogs();
-        var (client, _) = Stub.Serving("""{"error":"boom"}""", 500);
-        using var host = await Host(
-            o =>
+        var data = new TheoryData<string>();
+        foreach (var c in Corpus.Data.GetProperty("middleware").GetProperty("failedLookups")
+                     .GetProperty("cases").EnumerateArray())
+        {
+            data.Add(c.GetProperty("name").GetString()!);
+        }
+        return data;
+    }
+
+    // Through the pipeline: the request is let through (refused when failing closed), and the app's
+    // logger hears of it once however many requests fail, save for a bad request.
+    [Theory]
+    [MemberData(nameof(FailedLookups))]
+    public async Task AFailedLookupIsSaidInTheAppsLog(string name)
+    {
+        var failed = Corpus.Data.GetProperty("middleware").GetProperty("failedLookups");
+        var c = failed.GetProperty("cases").EnumerateArray()
+            .Single(one => one.GetProperty("name").GetString() == name);
+        var headers = c.GetProperty("headers").EnumerateObject()
+            .ToDictionary(h => h.Name, h => h.Value.GetString()!);
+        var log = c.GetProperty("log");
+        foreach (var failClosed in new[] { false, true })
+        {
+            var logs = new CapturedLogs();
+            var (client, _) = Stub.Serving(
+                c.GetProperty("body").GetRawText(), c.GetProperty("status").GetInt32(), headers);
+            using var host = await Host(
+                o =>
+                {
+                    o.Client = client;
+                    o.IpSelector = _ => PublicIp;
+                    o.BlockCondition = Countries;
+                    o.FailClosed = failClosed;
+                },
+                logs: logs);
+
+            for (var request = 0; request < 3; request++)
             {
-                o.Client = client;
-                o.IpSelector = _ => PublicIp;
-                o.BlockCondition = Countries;
-            },
-            logs: logs);
+                var answer = await host.GetTestClient().GetAsync("/");
+                Assert.Equal(failClosed ? HttpStatusCode.Forbidden : HttpStatusCode.OK, answer.StatusCode);
+            }
 
-        var body = await Json(host, "/");
+            if (log.ValueKind == JsonValueKind.Null)
+            {
+                Assert.Empty(logs.Entries);
+                continue;
+            }
+            var entry = Assert.Single(logs.Entries);
+            Assert.Equal(
+                log.GetProperty("level").GetString() == "error" ? LogLevel.Error : LogLevel.Warning, entry.Level);
+            Assert.StartsWith(
+                $"internetdata: a lookup raised {log.GetProperty("names").GetString()}", entry.Message,
+                StringComparison.Ordinal);
+        }
+    }
 
-        Assert.Equal("InternetDataException", body.GetProperty("error").GetString());
-        Assert.Empty(logs.Entries);
+    [Fact]
+    public async Task AMiddlewareWithNoKeyWarnsOnceInTheAppsLog()
+    {
+        var noKey = Corpus.Data.GetProperty("middleware").GetProperty("noKey");
+        foreach (var key in noKey.GetProperty("keys").EnumerateArray())
+        {
+            var logs = new CapturedLogs();
+
+            using var host = await Host(o => o.ApiKey = key.GetString(), logs: logs);
+
+            var entry = Assert.Single(logs.Entries);
+            Assert.Equal(LogLevel.Warning, entry.Level);
+            Assert.Contains(noKey.GetProperty("names").GetString()!, entry.Message, StringComparison.Ordinal);
+        }
     }
 
     // A warning reaches the app's log, as an error does: through 3.0.9 it went to standard error.
@@ -375,6 +428,56 @@ public class MiddlewareTests
         var entry = Assert.Single(logs.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
         Assert.Contains("is not a public address", entry.Message, StringComparison.Ordinal);
+    }
+
+    // OnWarn takes a warning in place of the app's logger.
+    [Fact]
+    public async Task OnWarnTakesTheWarningsInPlaceOfTheLogger()
+    {
+        var logs = new CapturedLogs();
+        var heard = new List<string>();
+
+        using var host = await Host(o => o.OnWarn = heard.Add, logs: logs);
+
+        Assert.Single(heard);
+        Assert.Empty(logs.Entries);
+    }
+
+    // The corpus's long agent through the pipeline: cut, sent once, and the request refused.
+    [Fact]
+    public async Task ALongAgentIsCutAndTheRequestStillRefused()
+    {
+        var longAgent = Corpus.Data.GetProperty("middleware").GetProperty("longAgent");
+        var ip = longAgent.GetProperty("ip").GetString()!;
+        var expect = longAgent.GetProperty("expect");
+        var agents = longAgent.GetProperty("agents").EnumerateArray()
+            .Select(a => (
+                Agent: a.GetProperty("prefix").GetString() + string.Concat(Enumerable.Repeat(
+                    a.GetProperty("repeat").GetString()!, a.GetProperty("times").GetInt32())),
+                SentBytes: a.GetProperty("sentBytes").GetInt32()))
+            // Long enough that the lookup's URL could not be built at all.
+            .Append((Agent: "bot " + new string('"', 22_000), SentBytes: 1024));
+        foreach (var (agent, sentBytes) in agents)
+        {
+            var (client, handler) = Stub.Serving(Stub.Lookup(isVpn: true));
+            using var host = await Host(o =>
+            {
+                o.Client = client;
+                o.IpSelector = _ => ip;
+                o.AllowBots = true;
+                o.OnWarn = _ => { };
+                o.BlockCondition = new[] { new Condition { ["is_vpn"] = true } };
+            });
+            var request = new HttpRequestMessage(HttpMethod.Get, "/");
+            request.Headers.TryAddWithoutValidation("User-Agent", new[] { agent });
+
+            var answer = await host.GetTestClient().SendAsync(request);
+
+            Assert.Equal(expect.GetProperty("blocked").GetBoolean(), answer.StatusCode == HttpStatusCode.Forbidden);
+            var query = Assert.Single(handler.Queries);
+            var sent = Uri.UnescapeDataString(query.Split("user_agent=")[1]);
+            Assert.Equal(sentBytes, System.Text.Encoding.UTF8.GetByteCount(sent));
+        }
     }
 
     // The test that matters. Every other assertion here would pass whether or not the selector is

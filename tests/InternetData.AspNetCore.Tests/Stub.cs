@@ -13,11 +13,26 @@ internal sealed class StubHandler : HttpMessageHandler
     private readonly string body;
     private readonly int status;
     private readonly List<string> asked = new();
+    private readonly List<string> queries = new();
+    private readonly IReadOnlyDictionary<string, string> headers;
 
-    internal StubHandler(string body, int status = 200)
+    internal StubHandler(string body, int status = 200, IReadOnlyDictionary<string, string>? headers = null)
     {
         this.body = body;
         this.status = status;
+        this.headers = headers ?? new Dictionary<string, string>();
+    }
+
+    /// <summary>The query of each request, as sent, in arrival order.</summary>
+    internal IReadOnlyList<string> Queries
+    {
+        get
+        {
+            lock (asked)
+            {
+                return queries.ToArray();
+            }
+        }
     }
 
     /// <summary>Every address this handler was asked about, in arrival order.</summary>
@@ -39,14 +54,20 @@ internal sealed class StubHandler : HttpMessageHandler
         lock (asked)
         {
             asked.Add(ip);
+            queries.Add(request.RequestUri.Query);
         }
-        return Task.FromResult(new HttpResponseMessage((HttpStatusCode)status)
+        var answer = new HttpResponseMessage((HttpStatusCode)status)
         {
             Content = new StringContent(
                 body.Replace("$IP", ip, StringComparison.Ordinal), Encoding.UTF8,
                 "application/json"),
             RequestMessage = request,
-        });
+        };
+        foreach (var (name, value) in headers)
+        {
+            answer.Headers.TryAddWithoutValidation(name, value);
+        }
+        return Task.FromResult(answer);
     }
 }
 
@@ -54,9 +75,9 @@ internal static class Stub
 {
     /// <summary>A client whose every answer is <paramref name="body"/>.</summary>
     internal static (InternetDataClient Client, StubHandler Handler) Serving(
-        string body, int status = 200)
+        string body, int status = 200, IReadOnlyDictionary<string, string>? headers = null)
     {
-        var handler = new StubHandler(body, status);
+        var handler = new StubHandler(body, status, headers);
         var client = new InternetDataClient(new InternetDataClientOptions
         {
             CacheEnabled = false,
