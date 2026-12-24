@@ -11,9 +11,10 @@ namespace InternetData.AspNetCore;
 /// <remarks>
 /// Everything <see cref="MiddlewareOptions{TRequest}"/> has, plus how a blocked request is
 /// answered. <see cref="MiddlewareOptions{TRequest}.AllowBots"/> sends each request's own
-/// <c>User-Agent</c> header with its lookup. A lookup past its quota (<c>quota_exceeded</c>, a 429 or
-/// a capped answer) is logged at error level through the app's <c>ILogger</c>, at most once a minute,
-/// unless <see cref="MiddlewareOptions{TRequest}.OnError"/> says where it goes.
+/// <c>User-Agent</c> header with its lookup. Errors (a spent quota, a refused API key) and warnings (a
+/// lookup that could not get through among them) go to the app's <c>ILogger</c>, unless
+/// <see cref="MiddlewareOptions{TRequest}.OnError"/> and <see cref="MiddlewareOptions{TRequest}.OnWarn"/>
+/// say where they go.
 /// </remarks>
 public sealed class InternetDataOptions : MiddlewareOptions<HttpContext>
 {
@@ -48,8 +49,8 @@ public sealed class InternetDataMiddleware
     /// <param name="next">The rest of the pipeline.</param>
     /// <param name="options">How the middleware behaves.</param>
     /// <param name="logger">
-    /// Where a lookup past its quota is logged at error level when <c>OnError</c> is not set. The app's own
-    /// logger, resolved from its services.
+    /// Where errors are logged when <c>OnError</c> is not set, and warnings when <c>OnWarn</c> is not: the
+    /// app's own logger, resolved from its services.
     /// </param>
     public InternetDataMiddleware(
         RequestDelegate next, InternetDataOptions options, ILogger<InternetDataMiddleware>? logger = null)
@@ -58,6 +59,10 @@ public sealed class InternetDataMiddleware
         if (options.OnError is null && logger is not null)
         {
             options.OnError = message => logger.LogError("internetdata: {Message}", message);
+        }
+        if (options.OnWarn is null && logger is not null)
+        {
+            options.OnWarn = message => logger.LogWarning("internetdata: {Message}", message);
         }
         this.next = next;
         this.core = new Core<HttpContext>(options, IpSelectors.Default);

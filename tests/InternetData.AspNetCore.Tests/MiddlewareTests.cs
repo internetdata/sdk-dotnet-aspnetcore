@@ -356,6 +356,27 @@ public class MiddlewareTests
         Assert.Empty(logs.Entries);
     }
 
+    // A warning reaches the app's log, as an error does: through 3.0.9 it went to standard error.
+    [Fact]
+    public async Task AWarningReachesTheAppsLog()
+    {
+        var logs = new CapturedLogs();
+        var (client, _) = Stub.Serving(Stub.Lookup());
+        using var host = await Host(
+            o =>
+            {
+                o.Client = client;
+                o.IpSelector = _ => "10.0.0.1";
+            },
+            logs: logs);
+
+        await Json(host, "/");
+
+        var entry = Assert.Single(logs.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("is not a public address", entry.Message, StringComparison.Ordinal);
+    }
+
     // The test that matters. Every other assertion here would pass whether or not the selector is
     // right, because a direct connection has nothing to confuse.
     [Fact]
@@ -879,13 +900,16 @@ public class MiddlewareTests
             }
         }
 
-        public ILogger CreateLogger(string categoryName) => new Capture(this);
+        // From a warning up for this middleware's own category; anyone else's from an error.
+        public ILogger CreateLogger(string categoryName) => new Capture(
+            this,
+            categoryName.StartsWith("InternetData.", StringComparison.Ordinal) ? LogLevel.Warning : LogLevel.Error);
 
         public void Dispose()
         {
         }
 
-        private sealed class Capture(CapturedLogs owner) : ILogger
+        private sealed class Capture(CapturedLogs owner, LogLevel least) : ILogger
         {
             public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -896,7 +920,7 @@ public class MiddlewareTests
                 Func<TState, Exception?, string> formatter)
             {
                 // The host's own startup lines are not this middleware's.
-                if (logLevel < LogLevel.Error)
+                if (logLevel < least)
                 {
                     return;
                 }
