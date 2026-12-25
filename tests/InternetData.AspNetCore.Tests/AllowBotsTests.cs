@@ -115,6 +115,24 @@ public class AllowBotsTests
         Assert.Equal(Crawler(5), api.Agents[^1]);
     }
 
+    // A condition on the verdict matches nothing for a request whose agent was withheld, so the
+    // README adds a check of its own after the middleware, which this mounts as written there.
+    [Fact]
+    public async Task TheReadmesCheckRefusesACrawlerWhoseAgentWasWithheld()
+    {
+        await using var api = await AgentApi.StartAsync("verified");
+        await using var app = await App(api, allowBots: true, cache: false, readmesCheck: true);
+
+        for (var n = 1; n <= 4; n++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await Send(app, Crawler(n), Peer)).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(app, Crawler(5), Peer)).StatusCode);
+        var cut = new string('a', 1100) + " Googlebot/2.1";
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(app, cut, "66.249.66.2")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(app, Chrome, Peer)).StatusCode);
+    }
+
     private static async Task<HttpResponseMessage> Send(WebApplication app, string? agent, string? peer = null)
     {
         var client = app.GetTestClient();
@@ -134,7 +152,8 @@ public class AllowBotsTests
     }
 
     // The README's setup, AllowBots set, refusing every VPN.
-    private static async Task<WebApplication> App(AgentApi api, bool allowBots, bool cache = true)
+    private static async Task<WebApplication> App(
+        AgentApi api, bool allowBots, bool cache = true, bool readmesCheck = false)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -160,8 +179,22 @@ public class AllowBotsTests
                 });
             }
             o.AllowBots = allowBots;
-            o.BlockCondition = new[] { new Condition { ["is_vpn"] = true } };
+            o.BlockCondition = readmesCheck
+                ? new[] { new Condition { ["user_agent"] = new Condition { ["verdict"] = "spoofed" } } }
+                : new[] { new Condition { ["is_vpn"] = true } };
         });
+        if (readmesCheck)
+        {
+            app.Use((context, next) =>
+            {
+                if (context.GetInternetData() is { AgentWithheld: true, Result: { } result } && result.Bot?.Verified != true)
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return Task.CompletedTask;
+                }
+                return next(context);
+            });
+        }
         app.MapGet("/", (HttpContext context) =>
         {
             var result = context.GetInternetData()?.Result;

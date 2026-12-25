@@ -121,7 +121,21 @@ app.UseInternetData(o =>
 });
 ```
 
-The verdict is on the answer as `user_agent` (`lookup.Result.UserAgent`: the agent it names, its kind, and `Verified`, `Spoofed`, `Unverifiable` or `Not_bot`), so with `AllowBots` on a condition can refuse a forged crawler: `new Condition { ["user_agent"] = new Condition { ["verdict"] = "spoofed" } }`. Any other agent, or none, is not sent, since its verdict could only be `Not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true. `lookup.AgentWithheld` is `true` where a crawler's agent was not sent, past those four or because its name came after the 1,024 bytes an agent is cut to: the missing verdict there is not your plan's. It is off by default, which keeps one cached answer per address rather than one per agent. The verdict needs a paid plan that includes it: a key on any other plan is never answered one, so nothing is let through and `OnMissingField` says so once.
+The verdict is on the answer as `user_agent` (`lookup.Result.UserAgent`: the agent it names, its kind, and `Verified`, `Spoofed`, `Unverifiable` or `Not_bot`), so with `AllowBots` on a condition can refuse a forged crawler: `new Condition { ["user_agent"] = new Condition { ["verdict"] = "spoofed" } }`. Any other agent, or none, is not sent, since its verdict could only be `Not_bot`. One address is looked up with at most four crawler agents an hour: past those its lookup sends none, and a request passes as a crawler only where the answer's `Bot.Verified` is true. It is off by default, which keeps one cached answer per address rather than one per agent. The verdict needs a paid plan that includes it: a key on any other plan is never answered one, so nothing is let through and `OnMissingField` says so once.
+
+`lookup.AgentWithheld` is `true` where a crawler's agent was not sent: past those four, or because its name came after the 1,024 bytes an agent is cut to. No verdict comes back for such a request, so a condition on the verdict cannot match it. To refuse a forged crawler there too, add this after `UseInternetData`:
+
+```csharp
+app.Use((context, next) =>
+{
+    if (context.GetInternetData() is { AgentWithheld: true, Result: { } result } && result.Bot?.Verified != true)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    }
+    return next(context);
+});
+```
 
 ## Where the client address comes from
 
