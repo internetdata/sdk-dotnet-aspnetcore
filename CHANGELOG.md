@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.12 - 2026-12-25
+
+### Features
+
+- Require InternetData 4.7.0: Lookup.AgentWithheld, and seven more crawlers recognized ([`80e39e3`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/80e39e3138f9bc55e925870a5529253ce0ead263))
+
 ## 3.0.11 - 2026-12-24
 
 ### Fixes
