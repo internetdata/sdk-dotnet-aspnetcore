@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.13 - 2026-12-26
+
+### Features
+
+- Require InternetData 4.8.0: a wrong BaseUrl is logged or stops the app, and eight more crawlers are recognized ([`559e61b`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/559e61b2f33663dc7bfbc2150fe1e3287fa48bfd))
+
+### Fixes
+
+- A blocked visitor gets 403 in an app published trimmed, not 500 ([`06927ad`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/06927ad1009fa10303790a230114e018b8772b8b))
+
 ## 3.0.12 - 2026-12-25
 
 ### Features
