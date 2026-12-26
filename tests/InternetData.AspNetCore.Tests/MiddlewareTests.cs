@@ -431,6 +431,41 @@ public class MiddlewareTests
         }
     }
 
+    // A BaseUrl that names no lookup API, served over a real socket: every lookup is a 404, the
+    // visitor passes unchecked, and the app's log says once to check it, naming neither it, the
+    // visitor nor anything the server answered.
+    [Fact]
+    public async Task AWrongBaseUrlIsSaidInTheAppsLog()
+    {
+        await using var api = await RecordingApi.StartAsync(_ => """{"error":"no such route"}""", status: 404);
+        var logs = new CapturedLogs();
+        using var host = await Host(
+            o =>
+            {
+                o.ApiKey = "id_example_key";
+                o.BaseUrl = api.BaseUrl + "/elsewhere";
+                o.IpSelector = _ => PublicIp;
+                o.BlockCondition = Countries;
+            },
+            logs: logs);
+
+        for (var request = 0; request < 2; request++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await host.GetTestClient().GetAsync("/")).StatusCode);
+        }
+
+        var entry = Assert.Single(logs.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.StartsWith("internetdata: a lookup raised bad_request", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("404", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("base URL", entry.Message, StringComparison.Ordinal);
+        foreach (var held in new[] { api.BaseUrl, "elsewhere", "no such route", PublicIp })
+        {
+            Assert.DoesNotContain(held, entry.Message, StringComparison.Ordinal);
+        }
+        Assert.All(api.Asked, path => Assert.Equal($"/elsewhere/{PublicIp}", path));
+    }
+
     [Fact]
     public async Task AMiddlewareWithNoKeyWarnsOnceInTheAppsLog()
     {
@@ -753,7 +788,7 @@ public class MiddlewareTests
 
     // The README's setup with a condition on IP Place's flag, on its category and on its point, from
     // PUBLIC peers whose answers a recording API serves: an airport's address is refused, with a point
-    // and with the null one the API serves where it does not know it (which never meets a bound, and is
+    // and with the null one the API serves for a place that moves (which never meets a bound, and is
     // reported as missing); another visitor's answer reaches the app with the flag false and an empty
     // place; and a free answer, which lacks both members, blocks nothing and is the plan gap it is.
     [Theory]
@@ -766,14 +801,15 @@ public class MiddlewareTests
         const string Airport = "66.249.66.1";
         const string NoPoint = "66.249.66.2";
         const string Free = "8.8.4.4";
-        const string Place = "\"category\":\"airport\",\"name\":\"Heathrow Airport\",\"brand\":\"\","
-            + "\"city\":\"West Drayton\",\"country\":\"GB\",\"iata\":\"LHR\",\"confidence\":\"high\"";
+        const string Place = "\"category\":\"airport\",\"name\":\"London Heathrow Airport\",\"brand\":\"\","
+            + "\"city\":\"London\",\"region\":\"England\",\"country\":\"GB\",\"iata\":\"LHR\","
+            + "\"confidence\":\"high\"";
         await using var api = await RecordingApi.StartAsync(ip => ip switch
         {
             Airport => Stub.Lookup(extra: "\"is_place\":true,\"place\":{" + Place
-                + ",\"latitude\":51.4775,\"longitude\":-0.46139}"),
+                + ",\"latitude\":51.472,\"longitude\":-0.46145,\"coord_precision\":\"place\"}"),
             NoPoint => Stub.Lookup(extra: "\"is_place\":true,\"place\":{" + Place
-                + ",\"latitude\":null,\"longitude\":null}"),
+                + ",\"latitude\":null,\"longitude\":null,\"coord_precision\":\"\"}"),
             Free => Stub.Lookup(),
             _ => Stub.Lookup(extra: "\"is_place\":false,\"place\":{}"),
         });
@@ -895,6 +931,15 @@ public class MiddlewareTests
         var error = await Assert.ThrowsAsync<ArgumentException>(() => Host(o =>
             o.BlockCondition = [new Condition { ["asn"] = new Condition { ["asn"] = bound } }]));
         Assert.Contains("asn.asn", error.Message);
+    }
+
+    [Theory]
+    [InlineData("api.internetdata.io")]
+    [InlineData("")]
+    public async Task ABaseUrlNoRequestCanBeBuiltFromIsRefusedWhenTheAppStarts(string baseUrl)
+    {
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => Host(o => o.BaseUrl = baseUrl));
+        Assert.Equal("BaseUrl", error.ParamName);
     }
 
     [Fact]
@@ -1111,7 +1156,7 @@ public class MiddlewareTests
             }
         }
 
-        internal static async Task<RecordingApi> StartAsync(Func<string, string>? answer = null)
+        internal static async Task<RecordingApi> StartAsync(Func<string, string>? answer = null, int status = 200)
         {
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -1125,6 +1170,7 @@ public class MiddlewareTests
                     api.asked.Add(path);
                     api.authorizations.Add(context.Request.Headers.Authorization.FirstOrDefault());
                 }
+                context.Response.StatusCode = status;
                 context.Response.ContentType = "application/json";
                 var ip = path.TrimStart('/');
                 await context.Response.WriteAsync(

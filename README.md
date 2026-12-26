@@ -201,7 +201,7 @@ Failed lookups are also written to your app's log, so a site that fails open doe
 - an API key that is refused, at error level, naming `unauthorized` or `forbidden`.
 - a lookup that couldn't get through, as a warning, naming `network`, `server_error` or `rate_limited`.
 
-A `bad_request` is not logged, since a visitor can cause one. `OnError` takes the error entries and `OnWarn` the warnings, in place of the logger. A middleware started with no API key and no client of yours warns once that it is looking addresses up on a small quota.
+A `bad_request` is not logged, since a visitor can cause one. The one exception is a `404`, which the API never answers an address with: it means your `BaseUrl` is wrong and nobody is being checked, and it's logged at error level. `OnError` takes the error entries and `OnWarn` the warnings, in place of the logger. A middleware started with no API key and no client of yours warns once that it is looking addresses up on a small quota.
 
 ## Cost and latency
 
