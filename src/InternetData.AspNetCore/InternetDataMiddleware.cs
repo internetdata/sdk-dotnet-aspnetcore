@@ -1,5 +1,4 @@
 using System;
-using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -38,8 +37,8 @@ public sealed class InternetDataMiddleware
     /// <summary>The <c>HttpContext.Items</c> key the answer is stored under.</summary>
     public const string ItemKey = "internetdata";
 
-    private static readonly JsonSerializerOptions Refusal =
-        new() { WriteIndented = false };
+    // Written as text: a trimmed app turns reflection serialization off, and this body never varies.
+    private const string Refusal = """{"error":"access denied"}""";
 
     private readonly RequestDelegate next;
     private readonly Core<HttpContext> core;
@@ -95,7 +94,6 @@ public sealed class InternetDataMiddleware
     {
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         context.Response.ContentType = "application/json";
-        return context.Response.WriteAsync(
-            JsonSerializer.Serialize(new { error = "access denied" }, Refusal));
+        return context.Response.WriteAsync(Refusal);
     }
 }
