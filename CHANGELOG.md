@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.14 - 2026-12-27
+
+### Fixes
+
+- Require InternetData 4.8.1: a BaseUrl with a query stops the app, and four more crawlers are read ([`44387d5`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/44387d5201fd34a49da649caf7cf0894c87d6b2d))
+
 ## 3.0.13 - 2026-12-26
 
 ### Features
