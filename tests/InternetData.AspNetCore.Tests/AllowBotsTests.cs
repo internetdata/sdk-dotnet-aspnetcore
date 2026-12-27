@@ -116,20 +116,27 @@ public class AllowBotsTests
     }
 
     // A condition on the verdict matches nothing for a request whose agent was withheld, so the
-    // README adds a check of its own after the middleware, which this mounts as written there.
-    [Fact]
-    public async Task TheReadmesCheckRefusesACrawlerWhoseAgentWasWithheld()
+    // README adds a check of its own after the middleware, which this mounts as written there. It
+    // refuses where `bot` says the address is no verified bot's, and an answer on a plan without
+    // that paid member says nothing about it.
+    [Theory]
+    [InlineData("{}", HttpStatusCode.Forbidden)]
+    [InlineData("""{"verified":false}""", HttpStatusCode.Forbidden)]
+    [InlineData("""{"verified":true}""", HttpStatusCode.OK)]
+    [InlineData(null, HttpStatusCode.OK)]
+    public async Task TheReadmesCheckRefusesAWithheldCrawlerFromNoVerifiedBotsAddress(
+        string? bot, HttpStatusCode withheld)
     {
-        await using var api = await AgentApi.StartAsync("verified");
+        await using var api = await AgentApi.StartAsync("verified", bot);
         await using var app = await App(api, allowBots: true, cache: false, readmesCheck: true);
 
         for (var n = 1; n <= 4; n++)
         {
             Assert.Equal(HttpStatusCode.OK, (await Send(app, Crawler(n), Peer)).StatusCode);
         }
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(app, Crawler(5), Peer)).StatusCode);
+        Assert.Equal(withheld, (await Send(app, Crawler(5), Peer)).StatusCode);
         var cut = new string('a', 1100) + " Googlebot/2.1";
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(app, cut, "66.249.66.2")).StatusCode);
+        Assert.Equal(withheld, (await Send(app, cut, "66.249.66.2")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(app, Chrome, Peer)).StatusCode);
     }
 
@@ -187,7 +194,7 @@ public class AllowBotsTests
         {
             app.Use((context, next) =>
             {
-                if (context.GetInternetData() is { AgentWithheld: true, Result: { } result } && result.Bot?.Verified != true)
+                if (context.GetInternetData() is { AgentWithheld: true, Result.Bot: { Verified: not true } })
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return Task.CompletedTask;
@@ -225,7 +232,7 @@ public class AllowBotsTests
             }
         }
 
-        internal static async Task<AgentApi> StartAsync(string verdict)
+        internal static async Task<AgentApi> StartAsync(string verdict, string? bot = null)
         {
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -244,6 +251,10 @@ public class AllowBotsTests
                 if (agent is not null)
                 {
                     answer["user_agent"] = new JsonObject { ["agent"] = "Googlebot", ["kind"] = "bot", ["verdict"] = verdict };
+                }
+                if (bot is not null)
+                {
+                    answer["bot"] = JsonNode.Parse(bot);
                 }
                 context.Response.ContentType = "application/json";
                 await context.Response.WriteAsync(answer.ToJsonString());
