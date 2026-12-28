@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.15 - 2026-12-28
+
+### Features
+
+- Require InternetData 4.9.0: a proxy says how it matched, and five more crawlers are recognized ([`49826ff`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/49826ff29a9291d9dea598db7543d19567fe35c7))
+
 ## 3.0.14 - 2026-12-27
 
 ### Fixes
