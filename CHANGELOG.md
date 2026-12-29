@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.16 - 2026-12-29
+
+### Features
+
+- Require InternetData 4.10.0: read an address with its port, keep secrets out of JSON ([`5f85608`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/5f8560840738133cdd101d9b08a6f26a81c76956))
+
 ## 3.0.15 - 2026-12-28
 
 ### Features
