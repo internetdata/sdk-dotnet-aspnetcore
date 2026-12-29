@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -553,6 +554,56 @@ public class MiddlewareTests
         }
     }
 
+    // Some proxies write the visitor's address with its port, which is no address.
+    [Theory]
+    [InlineData("45.83.91.1:51234", "45.83.91.1")]
+    [InlineData("[2001:4860:4860::8888]:443", "2001:4860:4860::8888")]
+    public async Task AForwardedAddressWithItsPortIsReadWithoutIt(string written, string asked)
+    {
+        var (client, handler) = Stub.Serving(Stub.Lookup(isVpn: true));
+        using var host = await Host(
+            o =>
+            {
+                o.Client = client;
+                o.IpSelector = IpSelectors.ForwardedFor();
+                o.BlockCondition = new[] { new Condition { ["is_vpn"] = true } };
+            },
+            peer: IPAddress.Parse("10.0.0.7"));
+        var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        request.Headers.TryAddWithoutValidation("X-Forwarded-For", written);
+
+        var answer = await host.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, answer.StatusCode);
+        Assert.Equal(new[] { asked }, handler.Asked);
+    }
+
+    // UseForwardedHeaders takes the port off itself, so the default selector hands back none.
+    [Theory]
+    [InlineData("45.83.91.1:51234", "45.83.91.1")]
+    [InlineData("[2001:4860:4860::8888]:443", "2001:4860:4860::8888")]
+    public async Task TheDefaultSelectorBehindATrustedProxyHandsBackNoPort(string written, string address)
+    {
+        var (client, handler) = Stub.Serving(Stub.Lookup());
+        string? handed = null;
+        var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor };
+        forwarded.KnownProxies.Add(IPAddress.Parse("10.0.0.7"));
+        using var host = await Host(
+            o =>
+            {
+                o.Client = client;
+                o.IpSelector = context => handed = IpSelectors.Default(context);
+            },
+            peer: IPAddress.Parse("10.0.0.7"),
+            forwarded: forwarded);
+
+        var body = await Json(host, "/", ("X-Forwarded-For", written));
+
+        Assert.Equal(address, handed);
+        Assert.Equal(address, body.GetProperty("ip").GetString());
+        Assert.Equal(new[] { address }, handler.Asked);
+    }
+
     // The test that matters. Every other assertion here would pass whether or not the selector is
     // right, because a direct connection has nothing to confuse.
     [Fact]
@@ -1009,7 +1060,8 @@ public class MiddlewareTests
 
     /// <summary>An app whose one endpoint reports back what the middleware attached.</summary>
     private static async Task<IHost> Host(
-        Action<InternetDataOptions> configure, IPAddress? peer = null, ILoggerProvider? logs = null)
+        Action<InternetDataOptions> configure, IPAddress? peer = null, ILoggerProvider? logs = null,
+        ForwardedHeadersOptions? forwarded = null)
     {
         var host = await new HostBuilder()
             .ConfigureLogging(logging =>
@@ -1031,6 +1083,10 @@ public class MiddlewareTests
                             context.Connection.RemoteIpAddress = peer;
                             return next();
                         });
+                    }
+                    if (forwarded is not null)
+                    {
+                        app.UseForwardedHeaders(forwarded);
                     }
                     app.UseInternetData(configure);
                     // Serialized and written, rather than WriteAsJsonAsync: System.Text.Json
