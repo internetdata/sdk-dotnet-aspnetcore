@@ -219,7 +219,7 @@ Beyond a few million distinct visitors a day, stop calling the API per request: 
 
 ## Absent is not false
 
-The basics leave out `IsVpn`, `IsHosting`, `IsCdn`, the four proxy flags and the bot, carrier, satellite, SSH, SMTP, web, DNS resolver, BitTorrent and place flags, the detail behind them, the address's company and its abuse contact, and the paid members inside `Location` and `Asn`, such as `Location.City` and `Asn.Type`. A field your plan does not include is `null`, which means "not in your plan" rather than "checked, and no": `Result.IsBot`, `Result.Asn.Type`, `Result.Company` and `Result.Abuse` read `null` on an answer without them, never `false`, an empty string or an empty object. A condition on one of them is a plan gap the middleware reports, by the object's name for a member inside `company` or `abuse`, never a `false` it reads.
+The basics leave out `IsVpn`, `IsHosting`, `IsCdn`, the five proxy flags and the bot, carrier, satellite, SSH, SMTP, web, DNS resolver, BitTorrent and place flags, the detail behind them, the address's company and its abuse contact, and the paid members inside `Location` and `Asn`, such as `Location.City` and `Asn.Type`. A field your plan does not include is `null`, which means "not in your plan" rather than "checked, and no": `Result.IsBot`, `Result.Asn.Type`, `Result.Company` and `Result.Abuse` read `null` on an answer without them, never `false`, an empty string or an empty object. A condition on one of them is a plan gap the middleware reports, by the object's name for a member inside `company` or `abuse`, never a `false` it reads.
 
 ```csharp
 found.Result.IsVpn == true   // when you only want the flag
