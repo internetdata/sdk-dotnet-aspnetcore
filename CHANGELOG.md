@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.17 - 2026-12-30
+
+### Fixes
+
+- Require InternetData 4.10.1: options write as JSON, and an @ past a BaseUrl's host stops the app ([`227f46f`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/227f46f68a25c91ff6ed008a138be4918c2b3f22))
+
 ## 3.0.16 - 2026-12-29
 
 ### Features
