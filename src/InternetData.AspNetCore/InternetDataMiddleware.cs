@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -21,6 +22,7 @@ public sealed class InternetDataOptions : MiddlewareOptions<HttpContext>
     /// Answers a request the condition matched. Defaults to <c>403</c> with a JSON body; the
     /// endpoint never runs either way.
     /// </summary>
+    [JsonIgnore]
     public Func<HttpContext, Lookup, Task>? OnBlocked { get; set; }
 }
 
