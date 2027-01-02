@@ -7,6 +7,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 ### Features
 
 - Require InternetData 4.11.0: checked downloads, and stricter block conditions ([`48d1e50`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/48d1e50ae3fde927ef0e16e5f12858e20e6e3b1d))
+- An empty BlockCondition list now stops the app at startup: leave it unset ([`1915fa4`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/1915fa423daaca5f32478b76639538b02080812a))
 
 ## 3.0.17 - 2026-12-30
 
