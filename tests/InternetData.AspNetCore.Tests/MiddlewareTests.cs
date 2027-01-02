@@ -110,6 +110,31 @@ public class MiddlewareTests
             (await passing.GetTestClient().GetAsync("/")).StatusCode);
     }
 
+    // Through 3.0.17 an entry of false was compared with the visitor, so this refused everyone who
+    // is not on Tor.
+    [Fact]
+    public async Task AnAlternativeNamingNothingBlocksNobody()
+    {
+        var (client, _) = Stub.Serving(Stub.Lookup(isVpn: true));
+        using var host = await Host(o =>
+        {
+            o.Client = client;
+            o.IpSelector = _ => PublicIp;
+            o.BlockCondition = new[] { new Condition { ["is_tor"] = new[] { true, false } } };
+        });
+
+        Assert.Equal(HttpStatusCode.OK, (await host.GetTestClient().GetAsync("/")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AnEmptyConditionListStopsTheAppStarting()
+    {
+        var refused = await Assert.ThrowsAsync<ArgumentException>(
+            () => Host(o => o.BlockCondition = Array.Empty<Condition>()));
+
+        Assert.Contains("empty list", refused.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task AConditionReachesTheEvidenceFields()
     {
