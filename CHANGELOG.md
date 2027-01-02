@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 3.0.18 - 2027-01-02
+
+### Features
+
+- Require InternetData 4.11.0: checked downloads, and stricter block conditions ([`48d1e50`](https://github.com/internetdata/sdk-dotnet-aspnetcore/commit/48d1e50ae3fde927ef0e16e5f12858e20e6e3b1d))
+
 ## 3.0.17 - 2026-12-30
 
 ### Fixes
