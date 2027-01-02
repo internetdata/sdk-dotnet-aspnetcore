@@ -23,9 +23,15 @@ Targets `net8.0`, so it loads on .NET 8 and every later runtime.
 using InternetData.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var apiKey = builder.Configuration["INTERNETDATA_API_KEY"];
+if (string.IsNullOrWhiteSpace(apiKey))
+{
+    throw new InvalidOperationException("set INTERNETDATA_API_KEY to your API key");
+}
 var app = builder.Build();
 
-app.UseInternetData(o => o.ApiKey = builder.Configuration["INTERNETDATA_API_KEY"]);
+app.UseInternetData(o => o.ApiKey = apiKey);
 
 app.MapGet("/", (HttpContext context) =>
 {
@@ -47,7 +53,7 @@ using InternetData.Middleware;
 
 app.UseInternetData(o =>
 {
-    o.ApiKey = builder.Configuration["INTERNETDATA_API_KEY"];
+    o.ApiKey = apiKey;
     o.BlockCondition = new[]
     {
         new Condition { ["location"] = new Condition { ["country"] = new[] { "CU", "IR", "KP" } } },
@@ -80,7 +86,7 @@ new Condition { ["is_vpn"] = true, ["vpn"] = new Condition { ["provider"] = "nor
 new Condition { ["dcproxy"] = new Condition { ["hits"] = Bound.Gte(5) } }
 ```
 
-Values are matched by equality, strings without regard to case. An array means any-of. A member the answer holds as a list, such as `pubproxy.protocols` or the `web` rows, matches when any element does, so `new Condition { ["web"] = new Condition { ["port"] = 443 } }` refuses an address with a web server on 443. `Bound.Gte`, `Gt`, `Lte` and `Lt` compare numbers and chain into a range (`Bound.Gte(5).AndLt(100)`); every bound you give must hold. Members set to `false` or `null` are ignored, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the app starts rather than silently blocking all your traffic.
+Values are matched by equality, strings without regard to case. An array means any-of. A member the answer holds as a list, such as `pubproxy.protocols` or the `web` rows, matches when any element does, so `new Condition { ["web"] = new Condition { ["port"] = 443 } }` refuses an address with a web server on 443. `Bound.Gte`, `Gt`, `Lte` and `Lt` compare numbers and chain into a range (`Bound.Gte(5).AndLt(100)`); every bound you give must hold. Members set to `false` or `null` are ignored, and so are such entries of an array, so a condition states the signals you act on; one that constrains nothing would match every request, and is refused when the app starts rather than silently blocking all your traffic. An empty list of conditions is refused too: leave `BlockCondition` unset to let everyone through.
 
 Set the options in code, as above. Binding them from `appsettings.json` with the configuration binder is not supported: it reads a condition's values as text, so a `BlockCondition` bound that way blocks nobody, and it drops a misspelled key without a word. Keep single values such as the API key in configuration and read each one yourself.
 
@@ -115,7 +121,7 @@ A condition such as `is_bot` refuses Googlebot too. Set `AllowBots` and the midd
 ```csharp
 app.UseInternetData(o =>
 {
-    o.ApiKey = builder.Configuration["INTERNETDATA_API_KEY"];
+    o.ApiKey = apiKey;
     o.BlockCondition = new[] { new Condition { ["is_bot"] = true } };
     o.AllowBots = true;
 });
@@ -186,7 +192,7 @@ if (found?.Error is not null)
 
 Set `FailClosed = true` to block instead. Private addresses are answered locally and never fail, so this will not lock you out in development.
 
-**A spent quota is a failed lookup too**: a key past its organization's quota, or a client using no key past its address's own. The API refuses it with a `429` and the client raises an `InternetDataException` whose `Kind` is `QuotaExceeded`. The request is let through with no answer attached (`FailClosed` refuses it) and `Lookup.Error` is the exception:
+**A spent quota is a failed lookup too**: a key past its organization's quota or overage cap. The API refuses it with a `429` and the client raises an `InternetDataException` whose `Kind` is `QuotaExceeded`. The request is let through with no answer attached (`FailClosed` refuses it) and `Lookup.Error` is the exception:
 
 ```csharp
 if (found?.Error is InternetDataException { Kind: ErrorKind.QuotaExceeded })
@@ -201,7 +207,7 @@ Failed lookups are also written to your app's log, so a site that fails open doe
 - an API key that is refused, at error level, naming `unauthorized` or `forbidden`.
 - a lookup that couldn't get through, as a warning, naming `network`, `server_error` or `rate_limited`.
 
-A `bad_request` is not logged, since a visitor can cause one. The one exception is a `404`, which the API never answers an address with: it means your `BaseUrl` is wrong and nobody is being checked, and it's logged at error level. `OnError` takes the error entries and `OnWarn` the warnings, in place of the logger. A middleware started with no API key and no client of yours warns once that it is looking addresses up on a small quota.
+A `bad_request` is not logged, since a visitor can cause one. The one exception is a `404`, which the API never answers an address with: it means your `BaseUrl` is wrong and nobody is being checked, and it's logged at error level. `OnError` takes the error entries and `OnWarn` the warnings, in place of the logger. A middleware started with no API key and no client of yours warns once that none is set.
 
 ## Cost and latency
 
