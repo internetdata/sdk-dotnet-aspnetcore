@@ -14,7 +14,8 @@ public static class ApplicationBuilderExtensions
     /// <remarks>
     /// Place it after <c>UseForwardedHeaders</c> (so the connection address is the visitor's) and
     /// after <c>UseStaticFiles</c> (so an asset is served without a lookup). A misconfigured
-    /// condition throws here rather than on the first request.
+    /// condition, an empty list of them included, throws as the app starts rather than on the first
+    /// request: leave <c>BlockCondition</c> unset to let everyone through.
     /// </remarks>
     public static IApplicationBuilder UseInternetData(
         this IApplicationBuilder app, Action<InternetDataOptions> configure)
